@@ -1,0 +1,24 @@
+# Architecture Decisions
+
+## Current Decisions
+
+- Use Java 21 and a Maven multi-module architecture.
+- Do not use Docker.
+- Redis will use port `6379`.
+- ActiveMQ Artemis/JMS will use port `61616`.
+- Artemis console will use port `8161`.
+- Parser TCP service will use port `5000`.
+- RMI registry will use port `1099`.
+- REST API will use port `8080`.
+- UDP multicast will use group `239.0.0.1` and port `4446`.
+- TCP frame format:
+
+```text
+[filename length: 4-byte big-endian integer]
+[filename: UTF-8 bytes]
+[XML length: 4-byte big-endian integer]
+[XML content: raw bytes]
+[SHA-256 of XML content: exactly 32 bytes]
+```
+
+- Configuration values will later be moved to external properties files.

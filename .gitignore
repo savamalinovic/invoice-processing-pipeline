@@ -1,0 +1,32 @@
+# Maven
+target/
+**/target/
+
+# IDE metadata
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+
+# Logs
+*.log
+logs/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Generated runtime data
+data/
+runtime/
+tmp/
+temp/
+*.pid
+*.seed
