@@ -21,4 +21,8 @@
 [SHA-256 of XML content: exactly 32 bytes]
 ```
 
+- Filename length and XML length are signed Java integers, but negative values are rejected by the codec.
+- Zero-length XML is structurally allowed by the frame codec and will later fail XML parsing.
+- The shared TCP frame codec enforces configurable maximum filename and XML lengths before allocating arrays.
+- SHA-256 verification is the Parser responsibility; the codec only transports the supplied 32 hash bytes.
 - Configuration values will later be moved to external properties files.
