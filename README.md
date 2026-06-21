@@ -2,16 +2,16 @@
 
 University Java project skeleton for an invoice processing system built as a Maven multi-module application.
 
-Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model in `common`, and local validator business rules that are not yet exposed over RMI.
+Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model in `common`, local validator business rules, and Java RMI exposure for the Validator service.
 
 ## Modules
 
 | Module | Purpose |
 | --- | --- |
-| `common` | Shared invoice domain model, with shared DTOs, enums, contracts and constants added here later. |
+| `common` | Shared invoice domain model and RMI contracts, with shared DTOs, enums and constants added here later. |
 | `watcher-service` | File watching service skeleton. |
 | `parser-service` | Parser service skeleton. |
-| `validator-service` | Local invoice validation rules, not yet exposed over RMI. |
+| `validator-service` | Local invoice validation rules exposed through Java RMI. |
 | `enrichment-service` | Enrichment service skeleton. |
 | `approval-service` | Approval service skeleton. |
 | `approval-client` | Approval client skeleton. |
@@ -30,3 +30,7 @@ Most service business logic has not been implemented yet. The current repository
 ```bash
 ./mvnw clean verify
 ```
+
+## Validator RMI
+
+The Validator service exposes validation over Java RMI. By default, it uses registry port `1099` and binds the service as `InvoiceValidationService`.
