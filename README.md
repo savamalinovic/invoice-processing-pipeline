@@ -2,13 +2,13 @@
 
 University Java project skeleton for an invoice processing system built as a Maven multi-module application.
 
-Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model and TCP frame codec in `common`, secure XML parsing in Parser, local validator business rules, Java RMI exposure for the Validator service, and a Parser-side RMI client.
+Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model, SHA-256 utility and TCP frame codecs in `common`, secure XML parsing in Parser, local validator business rules, Java RMI exposure for the Validator service, and a Parser-side RMI client.
 
 ## Modules
 
 | Module | Purpose |
 | --- | --- |
-| `common` | Shared invoice domain model, RMI contracts and tested TCP frame codec, with shared DTOs, enums and constants added here later. |
+| `common` | Shared invoice domain model, RMI contracts, SHA-256 helper, and tested TCP frame/ACK codecs, with shared DTOs, enums and constants added here later. |
 | `watcher-service` | File watching service skeleton. |
 | `parser-service` | Secure XML parsing into the shared Invoice model, Parser-side Validator RMI client, and smoke-test utility; complete Parser networking workflow not implemented yet. |
 | `validator-service` | Local invoice validation rules exposed through Java RMI. |
@@ -39,4 +39,4 @@ The Parser module includes `org.unibl.etf.invoice.parser.tools.ValidatorRmiSmoke
 
 Secure XML parsing maps XML invoices into the shared `Invoice` model. Business validation remains the responsibility of the Validator service.
 
-The shared TCP invoice frame codec is implemented and tested, but no socket client or server is opened yet.
+The shared TCP invoice frame codec, acknowledgment codec, and SHA-256 raw-byte utility are implemented and tested, but no socket client or server is opened yet.

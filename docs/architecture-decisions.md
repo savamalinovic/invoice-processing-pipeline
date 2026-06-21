@@ -25,4 +25,18 @@
 - Zero-length XML is structurally allowed by the frame codec and will later fail XML parsing.
 - The shared TCP frame codec enforces configurable maximum filename and XML lengths before allocating arrays.
 - SHA-256 verification is the Parser responsibility; the codec only transports the supplied 32 hash bytes.
+- SHA-256 remains raw 32-byte data on the wire and is not converted to hexadecimal for transport.
+- TCP acknowledgment frame format:
+
+```text
+[status: 1 unsigned byte]
+[filename length: 4-byte big-endian integer]
+[filename: UTF-8 bytes]
+[message length: 4-byte big-endian integer]
+[message: UTF-8 bytes]
+```
+
+- Acknowledgment status value `1` means `ACCEPTED`; status value `0` means `REJECTED`; all other status values are invalid.
+- Watcher moves a file only after receiving `ACCEPTED` for the matching filename.
+- `REJECTED` keeps the file outside processed storage and logs the reason.
 - Configuration values will later be moved to external properties files.
