@@ -2,7 +2,7 @@
 
 University Java project skeleton for an invoice processing system built as a Maven multi-module application.
 
-Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model in `common`, local validator business rules, and Java RMI exposure for the Validator service.
+Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model in `common`, local validator business rules, Java RMI exposure for the Validator service, and a Parser-side RMI client.
 
 ## Modules
 
@@ -10,7 +10,7 @@ Most service business logic has not been implemented yet. The current repository
 | --- | --- |
 | `common` | Shared invoice domain model and RMI contracts, with shared DTOs, enums and constants added here later. |
 | `watcher-service` | File watching service skeleton. |
-| `parser-service` | Parser service skeleton. |
+| `parser-service` | Parser-side Validator RMI client and smoke-test utility; complete Parser workflow not implemented yet. |
 | `validator-service` | Local invoice validation rules exposed through Java RMI. |
 | `enrichment-service` | Enrichment service skeleton. |
 | `approval-service` | Approval service skeleton. |
@@ -34,3 +34,5 @@ Most service business logic has not been implemented yet. The current repository
 ## Validator RMI
 
 The Validator service exposes validation over Java RMI. By default, it uses registry port `1099` and binds the service as `InvoiceValidationService`.
+
+The Parser module includes `org.unibl.etf.invoice.parser.tools.ValidatorRmiSmokeApplication` as a development smoke-test utility for calling the remote Validator. The full Parser workflow is not implemented yet.
