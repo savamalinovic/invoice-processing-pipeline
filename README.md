@@ -2,7 +2,7 @@
 
 University Java project skeleton for an invoice processing system built as a Maven multi-module application.
 
-Business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, and the shared domain model in `common`.
+Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model in `common`, and local validator business rules that are not yet exposed over RMI.
 
 ## Modules
 
@@ -11,7 +11,7 @@ Business logic has not been implemented yet. The current repository contains the
 | `common` | Shared invoice domain model, with shared DTOs, enums, contracts and constants added here later. |
 | `watcher-service` | File watching service skeleton. |
 | `parser-service` | Parser service skeleton. |
-| `validator-service` | Validator service skeleton. |
+| `validator-service` | Local invoice validation rules, not yet exposed over RMI. |
 | `enrichment-service` | Enrichment service skeleton. |
 | `approval-service` | Approval service skeleton. |
 | `approval-client` | Approval client skeleton. |
