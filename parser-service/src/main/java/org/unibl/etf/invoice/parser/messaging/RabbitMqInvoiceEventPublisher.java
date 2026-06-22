@@ -49,10 +49,18 @@ public class RabbitMqInvoiceEventPublisher implements InvoiceEventPublisher {
     private volatile PublisherConnection connection;
 
     public RabbitMqInvoiceEventPublisher(ParserConfig config) {
-        this(config, RabbitMqTopology.EVENTS_EXCHANGE);
+        this(config, new InvoiceEventJsonCodec());
+    }
+
+    public RabbitMqInvoiceEventPublisher(ParserConfig config, InvoiceEventJsonCodec jsonCodec) {
+        this(config, jsonCodec, RabbitMqTopology.EVENTS_EXCHANGE);
     }
 
     RabbitMqInvoiceEventPublisher(ParserConfig config, String exchangeName) {
+        this(config, new InvoiceEventJsonCodec(), exchangeName);
+    }
+
+    RabbitMqInvoiceEventPublisher(ParserConfig config, InvoiceEventJsonCodec jsonCodec, String exchangeName) {
         this(
                 config.getRabbitMqHost(),
                 config.getRabbitMqPort(),
@@ -60,7 +68,7 @@ public class RabbitMqInvoiceEventPublisher implements InvoiceEventPublisher {
                 exchangeName,
                 RabbitMqTopology.EVENTS_EXCHANGE_TYPE,
                 config.getRabbitMqPublisherConfirmTimeoutMs(),
-                new InvoiceEventJsonCodec(),
+                jsonCodec,
                 createConnectionProvider(config));
     }
 

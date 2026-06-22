@@ -31,6 +31,16 @@
 - Parser uses mandatory persistent publishing and publisher confirms for RabbitMQ events.
 - RabbitMQ publisher failure remains an infrastructure failure.
 - Complete Parser orchestration will remove a newly created Redis deduplication key if durable RabbitMQ publication fails.
+- Parser processing order is SHA-256 integrity check, XML parsing, invoice ID canonicalization, Redis duplicate registration, Validator RMI validation, `InvoiceEvent` construction, RabbitMQ publication, then TCP acknowledgment.
+- Duplicate detection occurs before Validator RMI and RabbitMQ publication.
+- Business validation rejection is a successful Parser processing outcome when the `invoices.rejected` event is confirmed and routable.
+- Parser retains the Redis deduplication key after successful `invoices.validated` or `invoices.rejected` publication.
+- Parser removes the newly created Redis deduplication key after Validator or RabbitMQ infrastructure failure so the invoice can be retried.
+- Parser Redis cleanup is compensating behavior, not a distributed transaction.
+- No exactly-once guarantee is claimed for Parser processing.
+- Parser returns `ACCEPTED` only after confirmed and routable RabbitMQ publication, or when an invoice is a previously registered duplicate.
+- Parser returns `REJECTED` for integrity failure, malformed XML, missing invoice ID, Redis failure, Validator infrastructure failure and RabbitMQ publication failure.
+- Malformed XML and integrity failures remain in the Watcher inbox under the current Watcher retry behavior.
 - Parser TCP service will use port `5000`.
 - RMI registry will use port `1099`.
 - REST API will use port `8080`.

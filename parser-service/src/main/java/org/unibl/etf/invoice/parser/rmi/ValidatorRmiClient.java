@@ -12,8 +12,9 @@ import org.unibl.etf.invoice.common.model.Invoice;
 import org.unibl.etf.invoice.common.model.ValidationResult;
 import org.unibl.etf.invoice.common.rmi.InvoiceValidationService;
 import org.unibl.etf.invoice.parser.config.ParserConfig;
+import org.unibl.etf.invoice.parser.validation.InvoiceValidationClient;
 
-public class ValidatorRmiClient {
+public class ValidatorRmiClient implements InvoiceValidationClient {
     private static final Logger LOGGER = LoggerFactory.getLogger(ValidatorRmiClient.class);
     private static final String NULL_INVOICE_ID = "<null>";
 
@@ -31,6 +32,7 @@ public class ValidatorRmiClient {
         this.serviceName = Objects.requireNonNull(serviceName, "serviceName must not be null");
     }
 
+    @Override
     public ValidationResult validate(Invoice invoice) throws ValidatorClientException {
         String invoiceId = invoiceId(invoice);
         InvoiceValidationService service = lookupService(invoiceId);

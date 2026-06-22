@@ -30,6 +30,17 @@ Logs should include contextual fields when available:
 - `status`
 - `retryCount`
 
+Parser processing uses these event names for major state transitions:
+
+- `PROCESSING_STARTED`
+- `INTEGRITY_VERIFIED`
+- `XML_PARSED`
+- `DUPLICATE_DETECTED`
+- `VALIDATION_COMPLETED`
+- `PUBLICATION_CONFIRMED`
+- `PROCESSING_COMPLETED`
+- `COMPENSATING_CLEANUP`
+
 Use parameterized logging instead of string concatenation:
 
 ```java
