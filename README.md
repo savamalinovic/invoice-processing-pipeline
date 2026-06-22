@@ -2,7 +2,7 @@
 
 University Java project skeleton for an invoice processing system built as a Maven multi-module application.
 
-Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model, SHA-256 utility and TCP frame codecs in `common`, secure XML parsing in Parser, Parser TCP transport, local validator business rules, Java RMI exposure for the Validator service, and a Parser-side RMI client.
+Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model, SHA-256 utility and TCP frame codecs in `common`, secure XML parsing in Parser, Parser TCP transport, Watcher-side TCP client transport, local validator business rules, Java RMI exposure for the Validator service, and a Parser-side RMI client.
 
 RabbitMQ topology decisions are documented, but no MQ publisher or consumer has been implemented yet.
 
@@ -11,7 +11,7 @@ RabbitMQ topology decisions are documented, but no MQ publisher or consumer has 
 | Module | Purpose |
 | --- | --- |
 | `common` | Shared invoice domain model, RMI contracts, RabbitMQ topology constants, SHA-256 helper, and tested TCP frame/ACK codecs. |
-| `watcher-service` | File watching service skeleton. |
+| `watcher-service` | Watcher skeleton with a TCP client for sending one invoice to Parser and receiving one acknowledgment; folder monitoring is not implemented yet. |
 | `parser-service` | Secure XML parsing into the shared Invoice model, bounded TCP transport, Parser-side Validator RMI client, and smoke-test utility; complete Parser processing workflow not implemented yet. |
 | `validator-service` | Local invoice validation rules exposed through Java RMI. |
 | `enrichment-service` | Enrichment service skeleton. |
@@ -45,6 +45,8 @@ The shared TCP invoice frame codec, acknowledgment codec, and SHA-256 raw-byte u
 
 Parser TCP transport exists and uses a bounded worker pool, but actual Parser invoice processing and `ParserApplication` startup are not connected yet.
 
+Watcher-side TCP client transport is implemented. It calculates SHA-256 before sending, opens one TCP connection per invoice, sends one invoice frame, reads one acknowledgment, then closes the connection. Folder monitoring and file movement are not implemented yet.
+
 ## RabbitMQ
 
 The project messaging decision uses RabbitMQ through the native Java AMQP 0-9-1 client. The planned local broker settings are AMQP port `5672`, management UI port `15672`, and virtual host `/invoice-processing`.
@@ -53,6 +55,6 @@ RabbitMQ topology is designed in [docs/rabbitmq-topology.md](docs/rabbitmq-topol
 
 ## Logging
 
-SLF4J and Logback are configured for implemented Parser and Validator components. They log to the console and rolling service-specific files under `logs/` by default.
+SLF4J and Logback are configured for implemented Watcher, Parser and Validator components. They log to the console and rolling service-specific files under `logs/` by default.
 
 `LOG_DIR` overrides the log directory, and `LOG_LEVEL` overrides the default `INFO` production level. Future runnable services will adopt the same logging setup as they are implemented.
