@@ -5,8 +5,15 @@
 - Use Java 21 and a Maven multi-module architecture.
 - Do not use Docker.
 - Redis will use port `6379`.
-- ActiveMQ Artemis/JMS will use port `61616`.
-- Artemis console will use port `8161`.
+- RabbitMQ uses the native Java AMQP 0-9-1 client.
+- RabbitMQ AMQP will use port `5672`.
+- RabbitMQ management UI will use port `15672`.
+- RabbitMQ virtual host will be `/invoice-processing`.
+- RabbitMQ topic exchange will be `invoices.events`.
+- RabbitMQ routing keys preserve the assignment topic names.
+- RabbitMQ credentials are supplied externally.
+- RabbitMQ retry will use TTL and dead-letter routing.
+- RabbitMQ topology details are documented in [rabbitmq-topology.md](rabbitmq-topology.md).
 - Parser TCP service will use port `5000`.
 - RMI registry will use port `1099`.
 - REST API will use port `8080`.

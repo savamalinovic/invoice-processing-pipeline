@@ -4,11 +4,13 @@ University Java project skeleton for an invoice processing system built as a Mav
 
 Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model, SHA-256 utility and TCP frame codecs in `common`, secure XML parsing in Parser, Parser TCP transport, local validator business rules, Java RMI exposure for the Validator service, and a Parser-side RMI client.
 
+RabbitMQ topology decisions are documented, but no MQ publisher or consumer has been implemented yet.
+
 ## Modules
 
 | Module | Purpose |
 | --- | --- |
-| `common` | Shared invoice domain model, RMI contracts, SHA-256 helper, and tested TCP frame/ACK codecs, with shared DTOs, enums and constants added here later. |
+| `common` | Shared invoice domain model, RMI contracts, RabbitMQ topology constants, SHA-256 helper, and tested TCP frame/ACK codecs. |
 | `watcher-service` | File watching service skeleton. |
 | `parser-service` | Secure XML parsing into the shared Invoice model, bounded TCP transport, Parser-side Validator RMI client, and smoke-test utility; complete Parser processing workflow not implemented yet. |
 | `validator-service` | Local invoice validation rules exposed through Java RMI. |
@@ -42,3 +44,9 @@ Secure XML parsing maps XML invoices into the shared `Invoice` model. Business v
 The shared TCP invoice frame codec, acknowledgment codec, and SHA-256 raw-byte utility are implemented and tested.
 
 Parser TCP transport exists and uses a bounded worker pool, but actual Parser invoice processing and `ParserApplication` startup are not connected yet.
+
+## RabbitMQ
+
+The project messaging decision uses RabbitMQ through the native Java AMQP 0-9-1 client. The planned local broker settings are AMQP port `5672`, management UI port `15672`, and virtual host `/invoice-processing`.
+
+RabbitMQ topology is designed in [docs/rabbitmq-topology.md](docs/rabbitmq-topology.md). No RabbitMQ publisher or consumer workflow has been implemented yet, and no broker password is stored in this repository.

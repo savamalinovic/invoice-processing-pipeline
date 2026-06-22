@@ -4,6 +4,20 @@
 - Build and test with `./mvnw clean verify`.
 - Do not use Docker.
 - Do not use Spring or Spring Boot.
+- Use RabbitMQ as the project message broker.
+- Use the native `com.rabbitmq:amqp-client` library.
+- Do not use Java Message Service APIs.
+- Do not use Spring AMQP or Spring Boot.
+- Use one long-lived RabbitMQ connection per running service unless a later requirement explicitly changes this.
+- Do not share a RabbitMQ Channel concurrently between unrelated threads.
+- Use durable exchanges and queues.
+- Use persistent JSON messages.
+- Consumers must use manual acknowledgments.
+- Publishers must eventually use publisher confirms.
+- Prefetch must be finite and externally configurable.
+- Credentials must not be stored in source code or committed configuration.
+- Queue and exchange names must come from shared topology constants.
+- Implement only explicitly requested MQ functionality in later steps.
 - Keep every service independently runnable.
 - Do not create direct compile-time dependencies between service modules.
 - Shared DTOs, enums, contracts and constants belong in `common`.
