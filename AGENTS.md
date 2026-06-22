@@ -18,6 +18,18 @@
 - Credentials must not be stored in source code or committed configuration.
 - Queue and exchange names must come from shared topology constants.
 - Implement only explicitly requested MQ functionality in later steps.
+- Use SLF4J, not `System.out`, `System.err` or `java.util.logging`, in production service code.
+- Logback is the runtime logging provider.
+- Each running service logs to console and its own rolling file.
+- Use parameterized logging, such as `logger.info("invoiceId={} event={}", invoiceId, event)`, instead of string concatenation.
+- Never log passwords, broker credentials, complete XML, full hash bytes or full invoice objects.
+- Include `invoiceId` or `filename` when available.
+- Log normal state transitions at INFO.
+- Log recoverable problems at WARN.
+- Log infrastructure or unexpected failures at ERROR with the exception.
+- Do not swallow exceptions after logging.
+- Avoid duplicate logging of the same exception in multiple layers.
+- Tests must not create production log files.
 - Keep every service independently runnable.
 - Do not create direct compile-time dependencies between service modules.
 - Shared DTOs, enums, contracts and constants belong in `common`.

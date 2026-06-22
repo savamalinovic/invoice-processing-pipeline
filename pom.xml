@@ -28,6 +28,8 @@
         <maven.compiler.release>21</maven.compiler.release>
         <junit.jupiter.version>6.1.0</junit.jupiter.version>
         <rabbitmq.client.version>5.32.0</rabbitmq.client.version>
+        <slf4j.version>2.0.17</slf4j.version>
+        <logback.version>1.5.34</logback.version>
     </properties>
 
     <dependencyManagement>
@@ -36,6 +38,16 @@
                 <groupId>com.rabbitmq</groupId>
                 <artifactId>amqp-client</artifactId>
                 <version>${rabbitmq.client.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.slf4j</groupId>
+                <artifactId>slf4j-api</artifactId>
+                <version>${slf4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ch.qos.logback</groupId>
+                <artifactId>logback-classic</artifactId>
+                <version>${logback.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.junit.jupiter</groupId>

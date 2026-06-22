@@ -1,0 +1,49 @@
+# Logging
+
+The project uses SLF4J as the logging API and Logback as the runtime logging provider.
+
+## Output
+
+Implemented runnable services log to the console and to their own rolling file:
+
+- Parser: `${LOG_DIR:-logs}/parser-service.log`
+- Validator: `${LOG_DIR:-logs}/validator-service.log`
+
+Rolling files use UTF-8, UTC timestamps, daily rollover, a 10 MB file size trigger, 14 days of retention and a 250 MB total archive cap. The default log directory is `logs/`; set `LOG_DIR` to override it. Set `LOG_LEVEL` to override the default production root level of `INFO`.
+
+Tests use `logback-test.xml`, log only to the console, default to `WARN`, and never create production log files. Set `TEST_LOG_LEVEL` to override the test level.
+
+## Levels
+
+- DEBUG: detailed diagnostics such as remote lookup attempts and per-connection frame flow.
+- INFO: normal service state transitions and completed business operations.
+- WARN: recoverable problems such as malformed client input, timeouts and expected rejection paths.
+- ERROR: infrastructure failures and unexpected exceptions, always with the exception object.
+
+## Context
+
+Logs should include contextual fields when available:
+
+- `filename`
+- `invoiceId`
+- `event`
+- `status`
+- `retryCount`
+
+Use parameterized logging instead of string concatenation:
+
+```java
+logger.info("invoiceId={} event={}", invoiceId, event);
+```
+
+## Sensitive Data
+
+Never log passwords, broker credentials, complete XML content, full hash bytes, full invoice objects, client email addresses or complete invoice item lists. Log identifiers and counts instead.
+
+## Exception Boundaries
+
+Log exceptions at the boundary that handles or terminates the operation. Avoid logging the same exception repeatedly through every layer. After logging an exception, either handle it completely at that boundary or rethrow it so the caller can decide how to proceed.
+
+## Future Services
+
+Each future runnable service must get its own `logback.xml` when its implementation begins. Empty skeleton modules do not receive service logging dependencies yet.

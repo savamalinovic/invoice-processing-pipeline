@@ -50,3 +50,9 @@ Parser TCP transport exists and uses a bounded worker pool, but actual Parser in
 The project messaging decision uses RabbitMQ through the native Java AMQP 0-9-1 client. The planned local broker settings are AMQP port `5672`, management UI port `15672`, and virtual host `/invoice-processing`.
 
 RabbitMQ topology is designed in [docs/rabbitmq-topology.md](docs/rabbitmq-topology.md). No RabbitMQ publisher or consumer workflow has been implemented yet, and no broker password is stored in this repository.
+
+## Logging
+
+SLF4J and Logback are configured for implemented Parser and Validator components. They log to the console and rolling service-specific files under `logs/` by default.
+
+`LOG_DIR` overrides the log directory, and `LOG_LEVEL` overrides the default `INFO` production level. Future runnable services will adopt the same logging setup as they are implemented.

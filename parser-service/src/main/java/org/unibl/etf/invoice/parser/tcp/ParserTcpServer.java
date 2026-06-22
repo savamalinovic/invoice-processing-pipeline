@@ -1,10 +1,12 @@
 package org.unibl.etf.invoice.parser.tcp;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CountDownLatch;
@@ -13,9 +15,9 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.unibl.etf.invoice.common.tcp.InvoiceAcknowledgment;
 import org.unibl.etf.invoice.common.tcp.InvoiceAcknowledgmentCodec;
 import org.unibl.etf.invoice.common.tcp.InvoiceFrameException;
@@ -25,7 +27,7 @@ import org.unibl.etf.invoice.parser.config.ParserConfig;
 
 public class ParserTcpServer implements AutoCloseable {
     public static final int MAX_ACK_MESSAGE_BYTES = 4096;
-    private static final Logger LOGGER = Logger.getLogger(ParserTcpServer.class.getName());
+    private static final Logger LOGGER = LoggerFactory.getLogger(ParserTcpServer.class);
     private static final long SHUTDOWN_TIMEOUT_SECONDS = 5;
 
     private final String bindHost;
@@ -104,6 +106,12 @@ public class ParserTcpServer implements AutoCloseable {
             throw new IllegalStateException("Parser TCP server has already been started");
         }
 
+        LOGGER.info(
+                "Parser TCP server startup beginning bindHost={} configuredPort={} workerThreads={} queueCapacity={}",
+                bindHost,
+                port,
+                workerThreads,
+                queueCapacity);
         ServerSocket socket = new ServerSocket();
         CountDownLatch acceptLoopStarted = new CountDownLatch(1);
 
@@ -115,7 +123,18 @@ public class ParserTcpServer implements AutoCloseable {
             acceptThread.setDaemon(false);
             acceptThread.start();
             awaitAcceptLoopStart(acceptLoopStarted);
+            LOGGER.info(
+                    "Parser TCP server listening bindHost={} localPort={} workerThreads={} queueCapacity={}",
+                    bindHost,
+                    socket.getLocalPort(),
+                    workerThreads,
+                    queueCapacity);
         } catch (IOException | RuntimeException e) {
+            LOGGER.error(
+                    "Parser TCP server startup failure bindHost={} configuredPort={}",
+                    bindHost,
+                    port,
+                    e);
             started.set(false);
             safeClose(socket);
             shutdownExecutorNow();
@@ -137,9 +156,11 @@ public class ParserTcpServer implements AutoCloseable {
             return;
         }
 
+        LOGGER.info("Parser TCP server shutdown beginning bindHost={} localPort={}", bindHost, getLocalPort());
         safeClose(serverSocket);
         joinAcceptThread();
         shutdownExecutor();
+        LOGGER.info("Parser TCP server shutdown completed bindHost={} localPort={}", bindHost, getLocalPort());
     }
 
     private ThreadPoolExecutor createWorkerExecutor() {
@@ -159,29 +180,61 @@ public class ParserTcpServer implements AutoCloseable {
         while (!closed.get()) {
             try {
                 Socket clientSocket = serverSocket.accept();
-                workerExecutor.execute(() -> handleClient(clientSocket));
+                LOGGER.debug("Parser TCP connection accepted remoteAddress={}", remoteAddress(clientSocket));
+                submitClient(clientSocket);
             } catch (SocketException e) {
                 if (!closed.get()) {
-                    LOGGER.log(Level.WARNING, "Parser TCP accept failed: {0}", e.getMessage());
+                    LOGGER.error("Unexpected Parser TCP accept-loop failure", e);
                 }
             } catch (IOException e) {
-                LOGGER.log(Level.WARNING, "Parser TCP accept failed: {0}", e.getMessage());
+                if (!closed.get()) {
+                    LOGGER.error("Unexpected Parser TCP accept-loop failure", e);
+                }
             } catch (RuntimeException e) {
-                LOGGER.log(Level.WARNING, "Parser TCP accept loop recovered from runtime error: {0}", e.getMessage());
+                if (!closed.get()) {
+                    LOGGER.error("Unexpected Parser TCP accept-loop failure", e);
+                }
+            }
+        }
+    }
+
+    private void submitClient(Socket clientSocket) {
+        try {
+            workerExecutor.execute(() -> handleClient(clientSocket));
+        } catch (RuntimeException e) {
+            safeClose(clientSocket);
+            if (!closed.get()) {
+                LOGGER.error("Unexpected Parser TCP client dispatch failure remoteAddress={}",
+                        remoteAddress(clientSocket),
+                        e);
             }
         }
     }
 
     private void handleClient(Socket socket) {
+        String remoteAddress = remoteAddress(socket);
+
         try (Socket clientSocket = socket) {
             clientSocket.setSoTimeout(socketReadTimeoutMs);
             InvoiceTransferFrame frame = frameCodec.read(clientSocket.getInputStream());
+            LOGGER.debug(
+                    "Parser TCP frame received remoteAddress={} filename={} xmlBytes={}",
+                    remoteAddress,
+                    frame.getFilename(),
+                    frame.getXmlContent().length);
             InvoiceAcknowledgment acknowledgment = handleFrame(frame);
             acknowledgmentCodec.write(clientSocket.getOutputStream(), acknowledgment);
+            LOGGER.debug(
+                    "Parser TCP acknowledgment sent remoteAddress={} filename={} status={}",
+                    remoteAddress,
+                    acknowledgment.getFilename(),
+                    acknowledgment.getStatus());
         } catch (InvoiceFrameException e) {
-            LOGGER.log(Level.WARNING, "Malformed or truncated invoice frame: {0}", e.getMessage());
+            logFrameReadFailure(remoteAddress, e);
         } catch (IOException e) {
-            LOGGER.log(Level.WARNING, "Parser TCP client I/O failed: {0}", e.getMessage());
+            LOGGER.warn("Parser TCP client I/O failed remoteAddress={} message={}", remoteAddress, e.getMessage());
+        } catch (RuntimeException e) {
+            LOGGER.error("Unexpected Parser TCP client processing error remoteAddress={}", remoteAddress, e);
         }
     }
 
@@ -189,21 +242,48 @@ public class ParserTcpServer implements AutoCloseable {
         try {
             InvoiceAcknowledgment acknowledgment = handler.handle(frame);
             if (acknowledgment == null) {
+                LOGGER.warn("Invoice handler returned null acknowledgment filename={}", frame.getFilename());
                 return InvoiceAcknowledgment.rejected(frame.getFilename(), "Invoice handler did not return acknowledgment");
             }
             if (!frame.getFilename().equals(acknowledgment.getFilename())) {
+                LOGGER.warn(
+                        "Invoice handler returned mismatched acknowledgment filename={} acknowledgmentFilename={}",
+                        frame.getFilename(),
+                        acknowledgment.getFilename());
                 return InvoiceAcknowledgment.rejected(frame.getFilename(), "Invoice handler returned mismatched filename");
             }
             return acknowledgment;
         } catch (InvoiceHandlingException e) {
-            LOGGER.log(Level.WARNING, "Invoice handler rejected frame {0}: {1}",
-                    new Object[] {frame.getFilename(), e.getMessage()});
+            LOGGER.warn("Invoice handler rejected frame filename={} message={}", frame.getFilename(), e.getMessage());
             return InvoiceAcknowledgment.rejected(frame.getFilename(), "Invoice processing failed");
         } catch (RuntimeException e) {
-            LOGGER.log(Level.WARNING, "Invoice handler failed for frame {0}: {1}",
-                    new Object[] {frame.getFilename(), e.getMessage()});
+            LOGGER.error("Unexpected invoice handler failure filename={}", frame.getFilename(), e);
             return InvoiceAcknowledgment.rejected(frame.getFilename(), "Invoice processing failed");
         }
+    }
+
+    private static void logFrameReadFailure(String remoteAddress, InvoiceFrameException e) {
+        if (hasCause(e, SocketTimeoutException.class)) {
+            LOGGER.warn("Parser TCP socket read timeout remoteAddress={} message={}", remoteAddress, e.getMessage());
+        } else if (hasCause(e, EOFException.class)) {
+            LOGGER.warn(
+                    "Parser TCP client disconnected before completing frame remoteAddress={} message={}",
+                    remoteAddress,
+                    e.getMessage());
+        } else {
+            LOGGER.warn("Malformed or truncated invoice frame remoteAddress={} message={}", remoteAddress, e.getMessage());
+        }
+    }
+
+    private static boolean hasCause(Throwable throwable, Class<? extends Throwable> causeType) {
+        Throwable current = throwable;
+        while (current != null) {
+            if (causeType.isInstance(current)) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     private static void awaitAcceptLoopStart(CountDownLatch acceptLoopStarted) throws IOException {
@@ -265,8 +345,28 @@ public class ParserTcpServer implements AutoCloseable {
         try {
             socket.close();
         } catch (IOException e) {
-            LOGGER.log(Level.WARNING, "Could not close Parser TCP server socket: {0}", e.getMessage());
+            LOGGER.warn("Could not close Parser TCP server socket message={}", e.getMessage());
         }
+    }
+
+    private static void safeClose(Socket socket) {
+        if (socket == null) {
+            return;
+        }
+        try {
+            socket.close();
+        } catch (IOException e) {
+            LOGGER.warn("Could not close Parser TCP client socket remoteAddress={} message={}",
+                    remoteAddress(socket),
+                    e.getMessage());
+        }
+    }
+
+    private static String remoteAddress(Socket socket) {
+        if (socket == null || socket.getRemoteSocketAddress() == null) {
+            return "<unknown>";
+        }
+        return socket.getRemoteSocketAddress().toString();
     }
 
     private static final class ParserTcpThreadFactory implements ThreadFactory {

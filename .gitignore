@@ -16,6 +16,7 @@ target/
 
 # Logs
 *.log
+*.log.gz
 logs/
 
 # Environment files
