@@ -12,8 +12,13 @@
 - Do not share a RabbitMQ Channel concurrently between unrelated threads.
 - Use durable exchanges and queues.
 - Use persistent JSON messages.
+- Use `InvoiceEventJsonCodec` for MQ event JSON.
+- Do not create independent incompatible `ObjectMapper` configurations in each service.
 - Consumers must use manual acknowledgments.
 - Publishers must eventually use publisher confirms.
+- Never acknowledge upstream work before required RabbitMQ publication is confirmed.
+- Mandatory returns and publisher confirms must both be checked.
+- RabbitMQ integration tests must use temporary exclusive resources and never delete shared project resources.
 - Prefetch must be finite and externally configurable.
 - Credentials must not be stored in source code or committed configuration.
 - Queue and exchange names must come from shared topology constants.

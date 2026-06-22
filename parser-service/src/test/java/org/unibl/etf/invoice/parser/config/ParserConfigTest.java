@@ -17,6 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class ParserConfigTest {
     private static final String REDIS_PASSWORD_ENV_KEY = "REDIS_PASSWORD";
+    private static final String RABBITMQ_PASSWORD_ENV_KEY = "RABBITMQ_PASSWORD";
     private static final String VALIDATOR_RMI_HOST_KEY = "validator.rmi.host";
     private static final String VALIDATOR_RMI_PORT_KEY = "validator.rmi.port";
     private static final String VALIDATOR_RMI_SERVICE_NAME_KEY = "validator.rmi.service.name";
@@ -37,6 +38,15 @@ class ParserConfigTest {
     private static final String REDIS_POOL_MIN_IDLE_KEY = "redis.pool.min.idle";
     private static final String REDIS_KEY_DEDUP_PREFIX_KEY = "redis.key.dedup.prefix";
     private static final String REDIS_PASSWORD_KEY = "redis.password";
+    private static final String RABBITMQ_HOST_KEY = "rabbitmq.host";
+    private static final String RABBITMQ_PORT_KEY = "rabbitmq.port";
+    private static final String RABBITMQ_VIRTUAL_HOST_KEY = "rabbitmq.virtual.host";
+    private static final String RABBITMQ_USERNAME_KEY = "rabbitmq.username";
+    private static final String RABBITMQ_CONNECTION_TIMEOUT_MS_KEY = "rabbitmq.connection.timeout.ms";
+    private static final String RABBITMQ_REQUESTED_HEARTBEAT_SECONDS_KEY = "rabbitmq.requested.heartbeat.seconds";
+    private static final String RABBITMQ_PUBLISHER_CONFIRM_TIMEOUT_MS_KEY =
+            "rabbitmq.publisher.confirm.timeout.ms";
+    private static final String RABBITMQ_PASSWORD_KEY = "rabbitmq.password";
     private static final String[] MANAGED_SYSTEM_PROPERTIES = {
             VALIDATOR_RMI_HOST_KEY,
             VALIDATOR_RMI_PORT_KEY,
@@ -57,7 +67,15 @@ class ParserConfigTest {
             REDIS_POOL_MAX_IDLE_KEY,
             REDIS_POOL_MIN_IDLE_KEY,
             REDIS_KEY_DEDUP_PREFIX_KEY,
-            REDIS_PASSWORD_KEY
+            REDIS_PASSWORD_KEY,
+            RABBITMQ_HOST_KEY,
+            RABBITMQ_PORT_KEY,
+            RABBITMQ_VIRTUAL_HOST_KEY,
+            RABBITMQ_USERNAME_KEY,
+            RABBITMQ_CONNECTION_TIMEOUT_MS_KEY,
+            RABBITMQ_REQUESTED_HEARTBEAT_SECONDS_KEY,
+            RABBITMQ_PUBLISHER_CONFIRM_TIMEOUT_MS_KEY,
+            RABBITMQ_PASSWORD_KEY
     };
 
     private Map<String, String> previousProperties;
@@ -102,6 +120,14 @@ class ParserConfigTest {
         assertEquals(1, config.getRedisPoolMinIdle());
         assertEquals("invoice:dedup:", config.getRedisKeyDedupPrefix());
         assertTrue(config.getRedisPassword().isEmpty());
+        assertEquals("127.0.0.1", config.getRabbitMqHost());
+        assertEquals(5672, config.getRabbitMqPort());
+        assertEquals("/invoice-processing", config.getRabbitMqVirtualHost());
+        assertEquals("invoice_app", config.getRabbitMqUsername());
+        assertEquals(5000, config.getRabbitMqConnectionTimeoutMs());
+        assertEquals(30, config.getRabbitMqRequestedHeartbeatSeconds());
+        assertEquals(5000, config.getRabbitMqPublisherConfirmTimeoutMs());
+        assertTrue(config.getRabbitMqPassword().isEmpty());
     }
 
     @Test
@@ -125,6 +151,13 @@ class ParserConfigTest {
         System.setProperty(REDIS_POOL_MAX_IDLE_KEY, "10");
         System.setProperty(REDIS_POOL_MIN_IDLE_KEY, "2");
         System.setProperty(REDIS_KEY_DEDUP_PREFIX_KEY, "test:dedup:");
+        System.setProperty(RABBITMQ_HOST_KEY, "rabbit.local");
+        System.setProperty(RABBITMQ_PORT_KEY, "5673");
+        System.setProperty(RABBITMQ_VIRTUAL_HOST_KEY, "/test-vhost");
+        System.setProperty(RABBITMQ_USERNAME_KEY, "parser");
+        System.setProperty(RABBITMQ_CONNECTION_TIMEOUT_MS_KEY, "6000");
+        System.setProperty(RABBITMQ_REQUESTED_HEARTBEAT_SECONDS_KEY, "45");
+        System.setProperty(RABBITMQ_PUBLISHER_CONFIRM_TIMEOUT_MS_KEY, "7000");
 
         ParserConfig config = configWithoutEnvironmentPassword();
 
@@ -147,6 +180,13 @@ class ParserConfigTest {
         assertEquals(10, config.getRedisPoolMaxIdle());
         assertEquals(2, config.getRedisPoolMinIdle());
         assertEquals("test:dedup:", config.getRedisKeyDedupPrefix());
+        assertEquals("rabbit.local", config.getRabbitMqHost());
+        assertEquals(5673, config.getRabbitMqPort());
+        assertEquals("/test-vhost", config.getRabbitMqVirtualHost());
+        assertEquals("parser", config.getRabbitMqUsername());
+        assertEquals(6000, config.getRabbitMqConnectionTimeoutMs());
+        assertEquals(45, config.getRabbitMqRequestedHeartbeatSeconds());
+        assertEquals(7000, config.getRabbitMqPublisherConfirmTimeoutMs());
     }
 
     @Test
@@ -173,6 +213,32 @@ class ParserConfigTest {
 
         assertFalse(text.contains("very-secret"));
         assertTrue(text.contains("redisPasswordPresent=true"));
+    }
+
+    @Test
+    void rabbitMqPasswordComesFromSystemPropertyWhenPresent() {
+        System.setProperty(RABBITMQ_PASSWORD_KEY, "rabbit-system-secret");
+
+        ParserConfig config = new ParserConfig(environmentPassword("rabbit-environment-secret"));
+
+        assertEquals("rabbit-system-secret", config.getRabbitMqPassword().orElseThrow());
+    }
+
+    @Test
+    void rabbitMqPasswordFallsBackToEnvironmentProvider() {
+        ParserConfig config = new ParserConfig(environmentPassword("rabbit-environment-secret"));
+
+        assertEquals("rabbit-environment-secret", config.getRabbitMqPassword().orElseThrow());
+    }
+
+    @Test
+    void rabbitMqPasswordIsNotIncludedInToString() {
+        System.setProperty(RABBITMQ_PASSWORD_KEY, "rabbit-secret");
+
+        String text = configWithoutEnvironmentPassword().toString();
+
+        assertFalse(text.contains("rabbit-secret"));
+        assertTrue(text.contains("rabbitMqPasswordPresent=true"));
     }
 
     @ParameterizedTest
@@ -337,12 +403,65 @@ class ParserConfigTest {
         assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
     }
 
+    @Test
+    void blankRabbitMqHostIsRejected() {
+        System.setProperty(RABBITMQ_HOST_KEY, "   ");
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "65536", "not-a-number"})
+    void invalidRabbitMqPortsAreRejected(String value) {
+        System.setProperty(RABBITMQ_PORT_KEY, value);
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @Test
+    void blankRabbitMqVirtualHostIsRejected() {
+        System.setProperty(RABBITMQ_VIRTUAL_HOST_KEY, "   ");
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @Test
+    void blankRabbitMqUsernameIsRejected() {
+        System.setProperty(RABBITMQ_USERNAME_KEY, "   ");
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "not-a-number"})
+    void invalidRabbitMqConnectionTimeoutsAreRejected(String value) {
+        System.setProperty(RABBITMQ_CONNECTION_TIMEOUT_MS_KEY, value);
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "not-a-number"})
+    void invalidRabbitMqHeartbeatsAreRejected(String value) {
+        System.setProperty(RABBITMQ_REQUESTED_HEARTBEAT_SECONDS_KEY, value);
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "not-a-number"})
+    void invalidRabbitMqPublisherConfirmTimeoutsAreRejected(String value) {
+        System.setProperty(RABBITMQ_PUBLISHER_CONFIRM_TIMEOUT_MS_KEY, value);
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
     private ParserConfig configWithoutEnvironmentPassword() {
         return new ParserConfig(key -> null);
     }
 
     private static Function<String, String> environmentPassword(String password) {
-        return key -> REDIS_PASSWORD_ENV_KEY.equals(key) ? password : null;
+        return key -> REDIS_PASSWORD_ENV_KEY.equals(key) || RABBITMQ_PASSWORD_ENV_KEY.equals(key) ? password : null;
     }
 
     private static void restoreSystemProperty(String key, String value) {

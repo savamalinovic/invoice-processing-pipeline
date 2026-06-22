@@ -1,6 +1,6 @@
 # RabbitMQ Topology
 
-This project uses RabbitMQ with the native Java AMQP 0-9-1 client. The broker connection, publisher, consumer and topology-declaration code will be implemented in later steps.
+This project uses RabbitMQ with the native Java AMQP 0-9-1 client. Parser-side publishing is implemented, while consumers and full workflow orchestration will be implemented in later steps.
 
 ## Infrastructure
 
@@ -14,11 +14,16 @@ This project uses RabbitMQ with the native Java AMQP 0-9-1 client. The broker co
 
 ## Exchange
 
-The invoice workflow uses one durable topic exchange named `invoices.events`.
+The invoice workflow uses one durable topic exchange named `invoices.events`. The Parser publisher declares this durable topic exchange, but it does not declare consumer queues.
 
 ## Semantic Mapping
 
-The assignment's MQ topic names are represented as RabbitMQ routing keys. Publishers will publish persistent JSON events to `invoices.events`, and consumers will consume from queues, not directly from the exchange.
+The assignment's MQ topic names are represented as RabbitMQ routing keys. Publishers publish persistent JSON `InvoiceEvent` messages to `invoices.events`, and consumers consume from queues, not directly from the exchange.
+
+Parser is currently the publisher for:
+
+- `invoices.validated`
+- `invoices.rejected`
 
 ## Bindings
 
@@ -49,8 +54,14 @@ No delayed-message plugin is required. The exact TTL and dead-letter exchange co
 
 ## Reliability Decisions
 
-Later implementation must use a durable exchange; durable, non-exclusive, non-auto-delete queues; persistent JSON messages; manual consumer acknowledgments; finite configurable prefetch; and publisher confirms. Failed processing must not be acknowledged as successful. Message IDs and invoice IDs should support idempotent handling.
+Publisher code uses a durable exchange, persistent JSON messages, mandatory publishing and publisher confirms. Future consumers must use durable, non-exclusive, non-auto-delete queues; manual acknowledgments; and finite configurable prefetch. Failed processing must not be acknowledged as successful. Message IDs and invoice IDs should support idempotent handling.
+
+Consuming services own and declare their durable queues and bindings. Consumers should be started, or topology should be provisioned, before producers publish. Mandatory publishing catches the case where no queue matches a routing key, but it cannot prove that every intended subscriber queue exists.
+
+Publisher confirms and mandatory returns solve different problems. Publisher confirms show whether the broker accepted the publish; mandatory returns show that a mandatory message could not be routed to any queue. The publisher checks both and does not retry automatically.
+
+Parser waits for broker confirmation before a later complete Parser workflow may send `ACCEPTED` back to Watcher.
 
 ## Connection Model
 
-Each running service should use one long-lived RabbitMQ connection. Channels are lightweight, but they must not be shared unsafely across concurrent publishing threads. Resources are closed during graceful shutdown.
+Each running service should use one long-lived RabbitMQ connection. Parser publishing uses one long-lived connection, and each concurrent publish call uses its own channel. Channels are lightweight, but they must not be shared unsafely across concurrent publishing threads. Resources are closed during graceful shutdown.

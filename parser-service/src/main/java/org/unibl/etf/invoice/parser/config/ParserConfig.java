@@ -9,6 +9,7 @@ import java.util.function.Function;
 public class ParserConfig {
     private static final String CONFIG_RESOURCE = "parser.properties";
     private static final String REDIS_PASSWORD_ENV_KEY = "REDIS_PASSWORD";
+    private static final String RABBITMQ_PASSWORD_ENV_KEY = "RABBITMQ_PASSWORD";
     private static final String VALIDATOR_RMI_HOST_KEY = "validator.rmi.host";
     private static final String VALIDATOR_RMI_PORT_KEY = "validator.rmi.port";
     private static final String VALIDATOR_RMI_SERVICE_NAME_KEY = "validator.rmi.service.name";
@@ -29,6 +30,15 @@ public class ParserConfig {
     private static final String REDIS_POOL_MIN_IDLE_KEY = "redis.pool.min.idle";
     private static final String REDIS_KEY_DEDUP_PREFIX_KEY = "redis.key.dedup.prefix";
     private static final String REDIS_PASSWORD_KEY = "redis.password";
+    private static final String RABBITMQ_HOST_KEY = "rabbitmq.host";
+    private static final String RABBITMQ_PORT_KEY = "rabbitmq.port";
+    private static final String RABBITMQ_VIRTUAL_HOST_KEY = "rabbitmq.virtual.host";
+    private static final String RABBITMQ_USERNAME_KEY = "rabbitmq.username";
+    private static final String RABBITMQ_CONNECTION_TIMEOUT_MS_KEY = "rabbitmq.connection.timeout.ms";
+    private static final String RABBITMQ_REQUESTED_HEARTBEAT_SECONDS_KEY = "rabbitmq.requested.heartbeat.seconds";
+    private static final String RABBITMQ_PUBLISHER_CONFIRM_TIMEOUT_MS_KEY =
+            "rabbitmq.publisher.confirm.timeout.ms";
+    private static final String RABBITMQ_PASSWORD_KEY = "rabbitmq.password";
 
     private final String validatorRmiHost;
     private final int validatorRmiPort;
@@ -50,6 +60,14 @@ public class ParserConfig {
     private final int redisPoolMinIdle;
     private final String redisKeyDedupPrefix;
     private final Optional<String> redisPassword;
+    private final String rabbitMqHost;
+    private final int rabbitMqPort;
+    private final String rabbitMqVirtualHost;
+    private final String rabbitMqUsername;
+    private final int rabbitMqConnectionTimeoutMs;
+    private final int rabbitMqRequestedHeartbeatSeconds;
+    private final int rabbitMqPublisherConfirmTimeoutMs;
+    private final Optional<String> rabbitMqPassword;
 
     public ParserConfig() {
         this(System::getenv);
@@ -117,6 +135,22 @@ public class ParserConfig {
                 valueFor(properties, REDIS_KEY_DEDUP_PREFIX_KEY),
                 REDIS_KEY_DEDUP_PREFIX_KEY);
         this.redisPassword = loadRedisPassword(environment);
+        this.rabbitMqHost = requireNotBlank(valueFor(properties, RABBITMQ_HOST_KEY), RABBITMQ_HOST_KEY);
+        this.rabbitMqPort = parsePort(valueFor(properties, RABBITMQ_PORT_KEY), RABBITMQ_PORT_KEY);
+        this.rabbitMqVirtualHost = requireNotBlank(
+                valueFor(properties, RABBITMQ_VIRTUAL_HOST_KEY),
+                RABBITMQ_VIRTUAL_HOST_KEY);
+        this.rabbitMqUsername = requireNotBlank(valueFor(properties, RABBITMQ_USERNAME_KEY), RABBITMQ_USERNAME_KEY);
+        this.rabbitMqConnectionTimeoutMs = parsePositiveInt(
+                valueFor(properties, RABBITMQ_CONNECTION_TIMEOUT_MS_KEY),
+                RABBITMQ_CONNECTION_TIMEOUT_MS_KEY);
+        this.rabbitMqRequestedHeartbeatSeconds = parseZeroOrPositiveInt(
+                valueFor(properties, RABBITMQ_REQUESTED_HEARTBEAT_SECONDS_KEY),
+                RABBITMQ_REQUESTED_HEARTBEAT_SECONDS_KEY);
+        this.rabbitMqPublisherConfirmTimeoutMs = parsePositiveInt(
+                valueFor(properties, RABBITMQ_PUBLISHER_CONFIRM_TIMEOUT_MS_KEY),
+                RABBITMQ_PUBLISHER_CONFIRM_TIMEOUT_MS_KEY);
+        this.rabbitMqPassword = loadRabbitMqPassword(environment);
     }
 
     public String getValidatorRmiHost() {
@@ -199,6 +233,38 @@ public class ParserConfig {
         return redisPassword;
     }
 
+    public String getRabbitMqHost() {
+        return rabbitMqHost;
+    }
+
+    public int getRabbitMqPort() {
+        return rabbitMqPort;
+    }
+
+    public String getRabbitMqVirtualHost() {
+        return rabbitMqVirtualHost;
+    }
+
+    public String getRabbitMqUsername() {
+        return rabbitMqUsername;
+    }
+
+    public int getRabbitMqConnectionTimeoutMs() {
+        return rabbitMqConnectionTimeoutMs;
+    }
+
+    public int getRabbitMqRequestedHeartbeatSeconds() {
+        return rabbitMqRequestedHeartbeatSeconds;
+    }
+
+    public int getRabbitMqPublisherConfirmTimeoutMs() {
+        return rabbitMqPublisherConfirmTimeoutMs;
+    }
+
+    public Optional<String> getRabbitMqPassword() {
+        return rabbitMqPassword;
+    }
+
     @Override
     public String toString() {
         return "ParserConfig{"
@@ -222,6 +288,14 @@ public class ParserConfig {
                 + ", redisPoolMinIdle=" + redisPoolMinIdle
                 + ", redisKeyDedupPrefix='" + redisKeyDedupPrefix + '\''
                 + ", redisPasswordPresent=" + redisPassword.isPresent()
+                + ", rabbitMqHost='" + rabbitMqHost + '\''
+                + ", rabbitMqPort=" + rabbitMqPort
+                + ", rabbitMqVirtualHost='" + rabbitMqVirtualHost + '\''
+                + ", rabbitMqUsername='" + rabbitMqUsername + '\''
+                + ", rabbitMqConnectionTimeoutMs=" + rabbitMqConnectionTimeoutMs
+                + ", rabbitMqRequestedHeartbeatSeconds=" + rabbitMqRequestedHeartbeatSeconds
+                + ", rabbitMqPublisherConfirmTimeoutMs=" + rabbitMqPublisherConfirmTimeoutMs
+                + ", rabbitMqPasswordPresent=" + rabbitMqPassword.isPresent()
                 + '}';
     }
 
@@ -304,6 +378,20 @@ public class ParserConfig {
         }
 
         String environmentPassword = environment.apply(REDIS_PASSWORD_ENV_KEY);
+        if (environmentPassword != null && !environmentPassword.isBlank()) {
+            return Optional.of(environmentPassword);
+        }
+
+        return Optional.empty();
+    }
+
+    private static Optional<String> loadRabbitMqPassword(Function<String, String> environment) {
+        String systemPassword = System.getProperty(RABBITMQ_PASSWORD_KEY);
+        if (systemPassword != null && !systemPassword.isBlank()) {
+            return Optional.of(systemPassword);
+        }
+
+        String environmentPassword = environment.apply(RABBITMQ_PASSWORD_ENV_KEY);
         if (environmentPassword != null && !environmentPassword.isBlank()) {
             return Optional.of(environmentPassword);
         }

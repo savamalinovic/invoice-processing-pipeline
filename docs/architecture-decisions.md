@@ -4,6 +4,9 @@
 
 - Use Java 21 and a Maven multi-module architecture.
 - Do not use Docker.
+- Jackson `2.22.0` is used for shared JSON serialization.
+- All MQ stages use the shared `InvoiceEvent` envelope.
+- `LocalDate` values and monetary `BigDecimal` values are preserved by the shared JSON codec.
 - Redis will use port `6379`.
 - Jedis `7.5.2` is the Redis Java client.
 - Parser owns one bounded, long-lived Redis connection pool for duplicate registration.
@@ -25,6 +28,9 @@
 - RabbitMQ credentials are supplied externally.
 - RabbitMQ retry will use TTL and dead-letter routing.
 - RabbitMQ topology details are documented in [rabbitmq-topology.md](rabbitmq-topology.md).
+- Parser uses mandatory persistent publishing and publisher confirms for RabbitMQ events.
+- RabbitMQ publisher failure remains an infrastructure failure.
+- Complete Parser orchestration will remove a newly created Redis deduplication key if durable RabbitMQ publication fails.
 - Parser TCP service will use port `5000`.
 - RMI registry will use port `1099`.
 - REST API will use port `8080`.

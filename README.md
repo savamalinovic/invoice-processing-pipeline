@@ -2,7 +2,7 @@
 
 University Java project skeleton for an invoice processing system built as a Maven multi-module application.
 
-Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model, SHA-256 utility and TCP frame codecs in `common`, secure XML parsing in Parser, Parser TCP transport, Parser-side Redis duplicate registration, Watcher folder monitoring and TCP delivery, local validator business rules, Java RMI exposure for the Validator service, and a Parser-side RMI client.
+Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model, shared InvoiceEvent JSON contract, SHA-256 utility and TCP frame codecs in `common`, secure XML parsing in Parser, Parser TCP transport, Parser-side Redis duplicate registration, Parser-side RabbitMQ publisher, Watcher folder monitoring and TCP delivery, local validator business rules, Java RMI exposure for the Validator service, and a Parser-side RMI client.
 
 RabbitMQ topology decisions are documented, but no MQ publisher or consumer has been implemented yet.
 
@@ -10,9 +10,9 @@ RabbitMQ topology decisions are documented, but no MQ publisher or consumer has 
 
 | Module | Purpose |
 | --- | --- |
-| `common` | Shared invoice domain model, RMI contracts, RabbitMQ topology constants, SHA-256 helper, and tested TCP frame/ACK codecs. |
+| `common` | Shared invoice domain model, RMI contracts, RabbitMQ topology constants, InvoiceEvent JSON contract, SHA-256 helper, and tested TCP frame/ACK codecs. |
 | `watcher-service` | Folder-monitoring workflow that buffers XML invoice files, sends stable files to Parser over TCP, and moves accepted files to processed storage. |
-| `parser-service` | Secure XML parsing into the shared Invoice model, bounded TCP transport, Parser-side Validator RMI client, Redis duplicate registration store, and smoke-test utility; complete Parser processing workflow not implemented yet. |
+| `parser-service` | Secure XML parsing into the shared Invoice model, bounded TCP transport, Parser-side Validator RMI client, Redis duplicate registration store, RabbitMQ invoice-event publisher, and smoke-test utility; complete Parser processing workflow not implemented yet. |
 | `validator-service` | Local invoice validation rules exposed through Java RMI. |
 | `enrichment-service` | Enrichment service skeleton. |
 | `approval-service` | Approval service skeleton. |
@@ -47,6 +47,8 @@ Parser TCP transport exists and uses a bounded worker pool, but actual Parser in
 
 Parser-side Redis duplicate registration is implemented as an isolated store, but it is not connected to the Parser TCP handler or `ParserApplication` yet. Deduplication keys use `invoice:dedup:{id}` by default, and registration uses one atomic Redis `SET key value NX` operation. Redis unavailability is treated as infrastructure failure, not as "invoice is new".
 
+The shared `InvoiceEvent` JSON contract is implemented in `common`. Parser-side RabbitMQ publishing is implemented as an isolated publisher, but it is not connected to the Parser TCP workflow yet. Parser publishes only `invoices.validated` and `invoices.rejected` events to the `invoices.events` exchange. Messages are persistent UTF-8 JSON, mandatory routing is enabled, and publisher confirms are required before publication is considered successful. RabbitMQ password comes from `RABBITMQ_PASSWORD` or `-Drabbitmq.password=...`.
+
 Optional real-Redis integration tests are skipped during normal builds. Run them only when a Redis server is available:
 
 ```bash
@@ -54,6 +56,12 @@ Optional real-Redis integration tests are skipped during normal builds. Run them
 ```
 
 Use `-Dredis.password=...` or the `REDIS_PASSWORD` environment variable when the test Redis server requires authentication.
+
+Optional RabbitMQ integration tests are skipped during normal builds. Run them only when RabbitMQ is available:
+
+```bash
+./mvnw -pl parser-service -Drabbitmq.integration.tests=true test
+```
 
 Watcher folder monitoring is implemented. It watches the configured inbox, also performs initial and periodic reconciliation scans, waits for XML files to become stable, sends each stable file through the Parser TCP client, and moves only matching `ACCEPTED` files to the configured processed folder.
 
