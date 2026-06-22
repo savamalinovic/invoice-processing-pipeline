@@ -2,7 +2,7 @@
 
 University Java project skeleton for an invoice processing system built as a Maven multi-module application.
 
-Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model, SHA-256 utility and TCP frame codecs in `common`, secure XML parsing in Parser, Parser TCP transport, Watcher folder monitoring and TCP delivery, local validator business rules, Java RMI exposure for the Validator service, and a Parser-side RMI client.
+Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model, SHA-256 utility and TCP frame codecs in `common`, secure XML parsing in Parser, Parser TCP transport, Parser-side Redis duplicate registration, Watcher folder monitoring and TCP delivery, local validator business rules, Java RMI exposure for the Validator service, and a Parser-side RMI client.
 
 RabbitMQ topology decisions are documented, but no MQ publisher or consumer has been implemented yet.
 
@@ -12,7 +12,7 @@ RabbitMQ topology decisions are documented, but no MQ publisher or consumer has 
 | --- | --- |
 | `common` | Shared invoice domain model, RMI contracts, RabbitMQ topology constants, SHA-256 helper, and tested TCP frame/ACK codecs. |
 | `watcher-service` | Folder-monitoring workflow that buffers XML invoice files, sends stable files to Parser over TCP, and moves accepted files to processed storage. |
-| `parser-service` | Secure XML parsing into the shared Invoice model, bounded TCP transport, Parser-side Validator RMI client, and smoke-test utility; complete Parser processing workflow not implemented yet. |
+| `parser-service` | Secure XML parsing into the shared Invoice model, bounded TCP transport, Parser-side Validator RMI client, Redis duplicate registration store, and smoke-test utility; complete Parser processing workflow not implemented yet. |
 | `validator-service` | Local invoice validation rules exposed through Java RMI. |
 | `enrichment-service` | Enrichment service skeleton. |
 | `approval-service` | Approval service skeleton. |
@@ -44,6 +44,16 @@ Secure XML parsing maps XML invoices into the shared `Invoice` model. Business v
 The shared TCP invoice frame codec, acknowledgment codec, and SHA-256 raw-byte utility are implemented and tested.
 
 Parser TCP transport exists and uses a bounded worker pool, but actual Parser invoice processing and `ParserApplication` startup are not connected yet.
+
+Parser-side Redis duplicate registration is implemented as an isolated store, but it is not connected to the Parser TCP handler or `ParserApplication` yet. Deduplication keys use `invoice:dedup:{id}` by default, and registration uses one atomic Redis `SET key value NX` operation. Redis unavailability is treated as infrastructure failure, not as "invoice is new".
+
+Optional real-Redis integration tests are skipped during normal builds. Run them only when a Redis server is available:
+
+```bash
+./mvnw -pl parser-service -Dredis.integration.tests=true test
+```
+
+Use `-Dredis.password=...` or the `REDIS_PASSWORD` environment variable when the test Redis server requires authentication.
 
 Watcher folder monitoring is implemented. It watches the configured inbox, also performs initial and periodic reconciliation scans, waits for XML files to become stable, sends each stable file through the Parser TCP client, and moves only matching `ACCEPTED` files to the configured processed folder.
 

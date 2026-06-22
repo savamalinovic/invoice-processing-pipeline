@@ -28,6 +28,7 @@
         <maven.compiler.release>21</maven.compiler.release>
         <junit.jupiter.version>6.1.0</junit.jupiter.version>
         <rabbitmq.client.version>5.32.0</rabbitmq.client.version>
+        <jedis.version>7.5.2</jedis.version>
         <slf4j.version>2.0.17</slf4j.version>
         <logback.version>1.5.34</logback.version>
     </properties>
@@ -38,6 +39,11 @@
                 <groupId>com.rabbitmq</groupId>
                 <artifactId>amqp-client</artifactId>
                 <version>${rabbitmq.client.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>redis.clients</groupId>
+                <artifactId>jedis</artifactId>
+                <version>${jedis.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.slf4j</groupId>

@@ -1,7 +1,13 @@
 package org.unibl.etf.invoice.parser.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Function;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ParserConfigTest {
+    private static final String REDIS_PASSWORD_ENV_KEY = "REDIS_PASSWORD";
     private static final String VALIDATOR_RMI_HOST_KEY = "validator.rmi.host";
     private static final String VALIDATOR_RMI_PORT_KEY = "validator.rmi.port";
     private static final String VALIDATOR_RMI_SERVICE_NAME_KEY = "validator.rmi.service.name";
@@ -20,50 +27,60 @@ class ParserConfigTest {
     private static final String PARSER_TCP_SOCKET_READ_TIMEOUT_MS_KEY = "parser.tcp.socket.read.timeout.ms";
     private static final String PARSER_TCP_MAX_FILENAME_BYTES_KEY = "parser.tcp.max.filename.bytes";
     private static final String PARSER_TCP_MAX_XML_BYTES_KEY = "parser.tcp.max.xml.bytes";
+    private static final String REDIS_HOST_KEY = "redis.host";
+    private static final String REDIS_PORT_KEY = "redis.port";
+    private static final String REDIS_DATABASE_KEY = "redis.database";
+    private static final String REDIS_CONNECT_TIMEOUT_MS_KEY = "redis.connect.timeout.ms";
+    private static final String REDIS_SOCKET_TIMEOUT_MS_KEY = "redis.socket.timeout.ms";
+    private static final String REDIS_POOL_MAX_TOTAL_KEY = "redis.pool.max.total";
+    private static final String REDIS_POOL_MAX_IDLE_KEY = "redis.pool.max.idle";
+    private static final String REDIS_POOL_MIN_IDLE_KEY = "redis.pool.min.idle";
+    private static final String REDIS_KEY_DEDUP_PREFIX_KEY = "redis.key.dedup.prefix";
+    private static final String REDIS_PASSWORD_KEY = "redis.password";
+    private static final String[] MANAGED_SYSTEM_PROPERTIES = {
+            VALIDATOR_RMI_HOST_KEY,
+            VALIDATOR_RMI_PORT_KEY,
+            VALIDATOR_RMI_SERVICE_NAME_KEY,
+            PARSER_TCP_BIND_HOST_KEY,
+            PARSER_TCP_PORT_KEY,
+            PARSER_TCP_WORKER_THREADS_KEY,
+            PARSER_TCP_QUEUE_CAPACITY_KEY,
+            PARSER_TCP_SOCKET_READ_TIMEOUT_MS_KEY,
+            PARSER_TCP_MAX_FILENAME_BYTES_KEY,
+            PARSER_TCP_MAX_XML_BYTES_KEY,
+            REDIS_HOST_KEY,
+            REDIS_PORT_KEY,
+            REDIS_DATABASE_KEY,
+            REDIS_CONNECT_TIMEOUT_MS_KEY,
+            REDIS_SOCKET_TIMEOUT_MS_KEY,
+            REDIS_POOL_MAX_TOTAL_KEY,
+            REDIS_POOL_MAX_IDLE_KEY,
+            REDIS_POOL_MIN_IDLE_KEY,
+            REDIS_KEY_DEDUP_PREFIX_KEY,
+            REDIS_PASSWORD_KEY
+    };
 
-    private String previousHost;
-    private String previousPort;
-    private String previousServiceName;
-    private String previousTcpBindHost;
-    private String previousTcpPort;
-    private String previousTcpWorkerThreads;
-    private String previousTcpQueueCapacity;
-    private String previousTcpSocketReadTimeoutMs;
-    private String previousTcpMaxFilenameBytes;
-    private String previousTcpMaxXmlBytes;
+    private Map<String, String> previousProperties;
 
     @BeforeEach
     void saveSystemProperties() {
-        previousHost = System.getProperty(VALIDATOR_RMI_HOST_KEY);
-        previousPort = System.getProperty(VALIDATOR_RMI_PORT_KEY);
-        previousServiceName = System.getProperty(VALIDATOR_RMI_SERVICE_NAME_KEY);
-        previousTcpBindHost = System.getProperty(PARSER_TCP_BIND_HOST_KEY);
-        previousTcpPort = System.getProperty(PARSER_TCP_PORT_KEY);
-        previousTcpWorkerThreads = System.getProperty(PARSER_TCP_WORKER_THREADS_KEY);
-        previousTcpQueueCapacity = System.getProperty(PARSER_TCP_QUEUE_CAPACITY_KEY);
-        previousTcpSocketReadTimeoutMs = System.getProperty(PARSER_TCP_SOCKET_READ_TIMEOUT_MS_KEY);
-        previousTcpMaxFilenameBytes = System.getProperty(PARSER_TCP_MAX_FILENAME_BYTES_KEY);
-        previousTcpMaxXmlBytes = System.getProperty(PARSER_TCP_MAX_XML_BYTES_KEY);
-        clearManagedSystemProperties();
+        previousProperties = new LinkedHashMap<>();
+        for (String key : MANAGED_SYSTEM_PROPERTIES) {
+            previousProperties.put(key, System.getProperty(key));
+            System.clearProperty(key);
+        }
     }
 
     @AfterEach
     void restoreSystemProperties() {
-        restoreSystemProperty(VALIDATOR_RMI_HOST_KEY, previousHost);
-        restoreSystemProperty(VALIDATOR_RMI_PORT_KEY, previousPort);
-        restoreSystemProperty(VALIDATOR_RMI_SERVICE_NAME_KEY, previousServiceName);
-        restoreSystemProperty(PARSER_TCP_BIND_HOST_KEY, previousTcpBindHost);
-        restoreSystemProperty(PARSER_TCP_PORT_KEY, previousTcpPort);
-        restoreSystemProperty(PARSER_TCP_WORKER_THREADS_KEY, previousTcpWorkerThreads);
-        restoreSystemProperty(PARSER_TCP_QUEUE_CAPACITY_KEY, previousTcpQueueCapacity);
-        restoreSystemProperty(PARSER_TCP_SOCKET_READ_TIMEOUT_MS_KEY, previousTcpSocketReadTimeoutMs);
-        restoreSystemProperty(PARSER_TCP_MAX_FILENAME_BYTES_KEY, previousTcpMaxFilenameBytes);
-        restoreSystemProperty(PARSER_TCP_MAX_XML_BYTES_KEY, previousTcpMaxXmlBytes);
+        for (Map.Entry<String, String> entry : previousProperties.entrySet()) {
+            restoreSystemProperty(entry.getKey(), entry.getValue());
+        }
     }
 
     @Test
     void loadsDefaultValues() {
-        ParserConfig config = new ParserConfig();
+        ParserConfig config = configWithoutEnvironmentPassword();
 
         assertEquals("127.0.0.1", config.getValidatorRmiHost());
         assertEquals(1099, config.getValidatorRmiPort());
@@ -75,6 +92,16 @@ class ParserConfigTest {
         assertEquals(10000, config.getParserTcpSocketReadTimeoutMs());
         assertEquals(1024, config.getParserTcpMaxFilenameBytes());
         assertEquals(10485760, config.getParserTcpMaxXmlBytes());
+        assertEquals("127.0.0.1", config.getRedisHost());
+        assertEquals(6379, config.getRedisPort());
+        assertEquals(0, config.getRedisDatabase());
+        assertEquals(2000, config.getRedisConnectTimeoutMs());
+        assertEquals(2000, config.getRedisSocketTimeoutMs());
+        assertEquals(16, config.getRedisPoolMaxTotal());
+        assertEquals(8, config.getRedisPoolMaxIdle());
+        assertEquals(1, config.getRedisPoolMinIdle());
+        assertEquals("invoice:dedup:", config.getRedisKeyDedupPrefix());
+        assertTrue(config.getRedisPassword().isEmpty());
     }
 
     @Test
@@ -89,8 +116,17 @@ class ParserConfigTest {
         System.setProperty(PARSER_TCP_SOCKET_READ_TIMEOUT_MS_KEY, "2500");
         System.setProperty(PARSER_TCP_MAX_FILENAME_BYTES_KEY, "256");
         System.setProperty(PARSER_TCP_MAX_XML_BYTES_KEY, "4096");
+        System.setProperty(REDIS_HOST_KEY, "redis.local");
+        System.setProperty(REDIS_PORT_KEY, "6380");
+        System.setProperty(REDIS_DATABASE_KEY, "3");
+        System.setProperty(REDIS_CONNECT_TIMEOUT_MS_KEY, "3000");
+        System.setProperty(REDIS_SOCKET_TIMEOUT_MS_KEY, "3500");
+        System.setProperty(REDIS_POOL_MAX_TOTAL_KEY, "20");
+        System.setProperty(REDIS_POOL_MAX_IDLE_KEY, "10");
+        System.setProperty(REDIS_POOL_MIN_IDLE_KEY, "2");
+        System.setProperty(REDIS_KEY_DEDUP_PREFIX_KEY, "test:dedup:");
 
-        ParserConfig config = new ParserConfig();
+        ParserConfig config = configWithoutEnvironmentPassword();
 
         assertEquals("localhost", config.getValidatorRmiHost());
         assertEquals(2099, config.getValidatorRmiPort());
@@ -102,42 +138,77 @@ class ParserConfigTest {
         assertEquals(2500, config.getParserTcpSocketReadTimeoutMs());
         assertEquals(256, config.getParserTcpMaxFilenameBytes());
         assertEquals(4096, config.getParserTcpMaxXmlBytes());
+        assertEquals("redis.local", config.getRedisHost());
+        assertEquals(6380, config.getRedisPort());
+        assertEquals(3, config.getRedisDatabase());
+        assertEquals(3000, config.getRedisConnectTimeoutMs());
+        assertEquals(3500, config.getRedisSocketTimeoutMs());
+        assertEquals(20, config.getRedisPoolMaxTotal());
+        assertEquals(10, config.getRedisPoolMaxIdle());
+        assertEquals(2, config.getRedisPoolMinIdle());
+        assertEquals("test:dedup:", config.getRedisKeyDedupPrefix());
+    }
+
+    @Test
+    void redisPasswordComesFromSystemPropertyWhenPresent() {
+        System.setProperty(REDIS_PASSWORD_KEY, "system-secret");
+
+        ParserConfig config = new ParserConfig(environmentPassword("environment-secret"));
+
+        assertEquals("system-secret", config.getRedisPassword().orElseThrow());
+    }
+
+    @Test
+    void redisPasswordFallsBackToEnvironmentProvider() {
+        ParserConfig config = new ParserConfig(environmentPassword("environment-secret"));
+
+        assertEquals("environment-secret", config.getRedisPassword().orElseThrow());
+    }
+
+    @Test
+    void redisPasswordIsNotIncludedInToString() {
+        System.setProperty(REDIS_PASSWORD_KEY, "very-secret");
+
+        String text = configWithoutEnvironmentPassword().toString();
+
+        assertFalse(text.contains("very-secret"));
+        assertTrue(text.contains("redisPasswordPresent=true"));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"0", "65536", "not-a-number"})
-    void invalidPortsAreRejected(String port) {
+    void invalidValidatorPortsAreRejected(String port) {
         System.setProperty(VALIDATOR_RMI_PORT_KEY, port);
 
-        assertThrows(RuntimeException.class, ParserConfig::new);
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
     }
 
     @Test
-    void blankHostIsRejected() {
+    void blankValidatorHostIsRejected() {
         System.setProperty(VALIDATOR_RMI_HOST_KEY, "   ");
 
-        assertThrows(IllegalArgumentException.class, ParserConfig::new);
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
     }
 
     @Test
     void blankServiceNameIsRejected() {
         System.setProperty(VALIDATOR_RMI_SERVICE_NAME_KEY, "   ");
 
-        assertThrows(IllegalArgumentException.class, ParserConfig::new);
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
     }
 
     @Test
     void invalidTcpPortIsRejected() {
         System.setProperty(PARSER_TCP_PORT_KEY, "0");
 
-        assertThrows(IllegalArgumentException.class, ParserConfig::new);
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
     }
 
     @Test
     void blankTcpBindHostIsRejected() {
         System.setProperty(PARSER_TCP_BIND_HOST_KEY, "   ");
 
-        assertThrows(IllegalArgumentException.class, ParserConfig::new);
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
     }
 
     @ParameterizedTest
@@ -145,7 +216,7 @@ class ParserConfigTest {
     void invalidTcpWorkerThreadsAreRejected(String value) {
         System.setProperty(PARSER_TCP_WORKER_THREADS_KEY, value);
 
-        assertThrows(IllegalArgumentException.class, ParserConfig::new);
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
     }
 
     @ParameterizedTest
@@ -153,7 +224,7 @@ class ParserConfigTest {
     void invalidTcpQueueCapacityIsRejected(String value) {
         System.setProperty(PARSER_TCP_QUEUE_CAPACITY_KEY, value);
 
-        assertThrows(IllegalArgumentException.class, ParserConfig::new);
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
     }
 
     @ParameterizedTest
@@ -161,7 +232,7 @@ class ParserConfigTest {
     void invalidTcpReadTimeoutIsRejected(String value) {
         System.setProperty(PARSER_TCP_SOCKET_READ_TIMEOUT_MS_KEY, value);
 
-        assertThrows(IllegalArgumentException.class, ParserConfig::new);
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
     }
 
     @ParameterizedTest
@@ -169,7 +240,7 @@ class ParserConfigTest {
     void invalidTcpMaxFilenameBytesIsRejected(String value) {
         System.setProperty(PARSER_TCP_MAX_FILENAME_BYTES_KEY, value);
 
-        assertThrows(IllegalArgumentException.class, ParserConfig::new);
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
     }
 
     @ParameterizedTest
@@ -177,20 +248,101 @@ class ParserConfigTest {
     void invalidTcpMaxXmlBytesIsRejected(String value) {
         System.setProperty(PARSER_TCP_MAX_XML_BYTES_KEY, value);
 
-        assertThrows(IllegalArgumentException.class, ParserConfig::new);
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
     }
 
-    private static void clearManagedSystemProperties() {
-        System.clearProperty(VALIDATOR_RMI_HOST_KEY);
-        System.clearProperty(VALIDATOR_RMI_PORT_KEY);
-        System.clearProperty(VALIDATOR_RMI_SERVICE_NAME_KEY);
-        System.clearProperty(PARSER_TCP_BIND_HOST_KEY);
-        System.clearProperty(PARSER_TCP_PORT_KEY);
-        System.clearProperty(PARSER_TCP_WORKER_THREADS_KEY);
-        System.clearProperty(PARSER_TCP_QUEUE_CAPACITY_KEY);
-        System.clearProperty(PARSER_TCP_SOCKET_READ_TIMEOUT_MS_KEY);
-        System.clearProperty(PARSER_TCP_MAX_FILENAME_BYTES_KEY);
-        System.clearProperty(PARSER_TCP_MAX_XML_BYTES_KEY);
+    @Test
+    void blankRedisHostIsRejected() {
+        System.setProperty(REDIS_HOST_KEY, "   ");
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "65536", "not-a-number"})
+    void invalidRedisPortsAreRejected(String value) {
+        System.setProperty(REDIS_PORT_KEY, value);
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "not-a-number"})
+    void invalidRedisDatabasesAreRejected(String value) {
+        System.setProperty(REDIS_DATABASE_KEY, value);
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "not-a-number"})
+    void invalidRedisConnectTimeoutsAreRejected(String value) {
+        System.setProperty(REDIS_CONNECT_TIMEOUT_MS_KEY, value);
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "not-a-number"})
+    void invalidRedisSocketTimeoutsAreRejected(String value) {
+        System.setProperty(REDIS_SOCKET_TIMEOUT_MS_KEY, value);
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "not-a-number"})
+    void invalidRedisMaxTotalValuesAreRejected(String value) {
+        System.setProperty(REDIS_POOL_MAX_TOTAL_KEY, value);
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "not-a-number"})
+    void invalidRedisMaxIdleValuesAreRejected(String value) {
+        System.setProperty(REDIS_POOL_MAX_IDLE_KEY, value);
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @Test
+    void redisMaxIdleGreaterThanMaxTotalIsRejected() {
+        System.setProperty(REDIS_POOL_MAX_TOTAL_KEY, "4");
+        System.setProperty(REDIS_POOL_MAX_IDLE_KEY, "5");
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "not-a-number"})
+    void invalidRedisMinIdleValuesAreRejected(String value) {
+        System.setProperty(REDIS_POOL_MIN_IDLE_KEY, value);
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @Test
+    void redisMinIdleGreaterThanMaxIdleIsRejected() {
+        System.setProperty(REDIS_POOL_MAX_IDLE_KEY, "2");
+        System.setProperty(REDIS_POOL_MIN_IDLE_KEY, "3");
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @Test
+    void blankRedisKeyPrefixIsRejected() {
+        System.setProperty(REDIS_KEY_DEDUP_PREFIX_KEY, "   ");
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    private ParserConfig configWithoutEnvironmentPassword() {
+        return new ParserConfig(key -> null);
+    }
+
+    private static Function<String, String> environmentPassword(String password) {
+        return key -> REDIS_PASSWORD_ENV_KEY.equals(key) ? password : null;
     }
 
     private static void restoreSystemProperty(String key, String value) {

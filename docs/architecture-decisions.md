@@ -5,6 +5,17 @@
 - Use Java 21 and a Maven multi-module architecture.
 - Do not use Docker.
 - Redis will use port `6379`.
+- Jedis `7.5.2` is the Redis Java client.
+- Parser owns one bounded, long-lived Redis connection pool for duplicate registration.
+- Parser worker threads borrow one Redis connection per deduplication operation and return it immediately.
+- Redis duplicate key format is `invoice:dedup:{id}`.
+- Parser duplicate registration uses one atomic Redis `SET key value NX` operation.
+- Parser does not use `EXISTS` followed by `SET` for deduplication because that split check-and-write can race between concurrent workers.
+- Successful and business-rejected invoices retain their Redis deduplication key.
+- Future infrastructure failures before durable RabbitMQ publication will remove the deduplication key so the invoice can be retried.
+- Redis unavailability is an infrastructure failure, not a "new invoice" result.
+- Redis deduplication keys have no expiration in the current design.
+- Redis duplicate registration provides idempotent duplicate protection but not a distributed exactly-once transaction.
 - RabbitMQ uses the native Java AMQP 0-9-1 client.
 - RabbitMQ AMQP will use port `5672`.
 - RabbitMQ management UI will use port `15672`.

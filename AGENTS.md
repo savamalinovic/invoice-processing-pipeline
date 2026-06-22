@@ -18,6 +18,15 @@
 - Credentials must not be stored in source code or committed configuration.
 - Queue and exchange names must come from shared topology constants.
 - Implement only explicitly requested MQ functionality in later steps.
+- Use Jedis for Redis access.
+- Use bounded long-lived Redis connection pools rather than creating a pool per request.
+- Never share a raw non-thread-safe Redis connection between worker threads.
+- Use atomic Redis commands for check-and-update behavior.
+- Do not use EXISTS followed by SET for deduplication.
+- Never use KEYS or flush commands in application code or tests.
+- Tests must use unique Redis prefixes and exact-key cleanup.
+- Redis credentials must come from external configuration and must never be logged.
+- Redis infrastructure failures must remain distinct from business outcomes.
 - Use SLF4J, not `System.out`, `System.err` or `java.util.logging`, in production service code.
 - Logback is the runtime logging provider.
 - Each running service logs to console and its own rolling file.

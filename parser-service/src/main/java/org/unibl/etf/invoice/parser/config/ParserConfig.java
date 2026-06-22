@@ -2,10 +2,13 @@ package org.unibl.etf.invoice.parser.config;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Optional;
 import java.util.Properties;
+import java.util.function.Function;
 
 public class ParserConfig {
     private static final String CONFIG_RESOURCE = "parser.properties";
+    private static final String REDIS_PASSWORD_ENV_KEY = "REDIS_PASSWORD";
     private static final String VALIDATOR_RMI_HOST_KEY = "validator.rmi.host";
     private static final String VALIDATOR_RMI_PORT_KEY = "validator.rmi.port";
     private static final String VALIDATOR_RMI_SERVICE_NAME_KEY = "validator.rmi.service.name";
@@ -16,6 +19,16 @@ public class ParserConfig {
     private static final String PARSER_TCP_SOCKET_READ_TIMEOUT_MS_KEY = "parser.tcp.socket.read.timeout.ms";
     private static final String PARSER_TCP_MAX_FILENAME_BYTES_KEY = "parser.tcp.max.filename.bytes";
     private static final String PARSER_TCP_MAX_XML_BYTES_KEY = "parser.tcp.max.xml.bytes";
+    private static final String REDIS_HOST_KEY = "redis.host";
+    private static final String REDIS_PORT_KEY = "redis.port";
+    private static final String REDIS_DATABASE_KEY = "redis.database";
+    private static final String REDIS_CONNECT_TIMEOUT_MS_KEY = "redis.connect.timeout.ms";
+    private static final String REDIS_SOCKET_TIMEOUT_MS_KEY = "redis.socket.timeout.ms";
+    private static final String REDIS_POOL_MAX_TOTAL_KEY = "redis.pool.max.total";
+    private static final String REDIS_POOL_MAX_IDLE_KEY = "redis.pool.max.idle";
+    private static final String REDIS_POOL_MIN_IDLE_KEY = "redis.pool.min.idle";
+    private static final String REDIS_KEY_DEDUP_PREFIX_KEY = "redis.key.dedup.prefix";
+    private static final String REDIS_PASSWORD_KEY = "redis.password";
 
     private final String validatorRmiHost;
     private final int validatorRmiPort;
@@ -27,8 +40,26 @@ public class ParserConfig {
     private final int parserTcpSocketReadTimeoutMs;
     private final int parserTcpMaxFilenameBytes;
     private final int parserTcpMaxXmlBytes;
+    private final String redisHost;
+    private final int redisPort;
+    private final int redisDatabase;
+    private final int redisConnectTimeoutMs;
+    private final int redisSocketTimeoutMs;
+    private final int redisPoolMaxTotal;
+    private final int redisPoolMaxIdle;
+    private final int redisPoolMinIdle;
+    private final String redisKeyDedupPrefix;
+    private final Optional<String> redisPassword;
 
     public ParserConfig() {
+        this(System::getenv);
+    }
+
+    ParserConfig(Function<String, String> environment) {
+        if (environment == null) {
+            throw new IllegalArgumentException("environment must not be null");
+        }
+
         Properties properties = loadProperties();
         this.validatorRmiHost = requireNotBlank(valueFor(properties, VALIDATOR_RMI_HOST_KEY), VALIDATOR_RMI_HOST_KEY);
         this.validatorRmiPort = parsePort(valueFor(properties, VALIDATOR_RMI_PORT_KEY), VALIDATOR_RMI_PORT_KEY);
@@ -54,6 +85,38 @@ public class ParserConfig {
         this.parserTcpMaxXmlBytes = parsePositiveInt(
                 valueFor(properties, PARSER_TCP_MAX_XML_BYTES_KEY),
                 PARSER_TCP_MAX_XML_BYTES_KEY);
+        this.redisHost = requireNotBlank(valueFor(properties, REDIS_HOST_KEY), REDIS_HOST_KEY);
+        this.redisPort = parsePort(valueFor(properties, REDIS_PORT_KEY), REDIS_PORT_KEY);
+        this.redisDatabase = parseZeroOrPositiveInt(valueFor(properties, REDIS_DATABASE_KEY), REDIS_DATABASE_KEY);
+        this.redisConnectTimeoutMs = parsePositiveInt(
+                valueFor(properties, REDIS_CONNECT_TIMEOUT_MS_KEY),
+                REDIS_CONNECT_TIMEOUT_MS_KEY);
+        this.redisSocketTimeoutMs = parsePositiveInt(
+                valueFor(properties, REDIS_SOCKET_TIMEOUT_MS_KEY),
+                REDIS_SOCKET_TIMEOUT_MS_KEY);
+        this.redisPoolMaxTotal = parsePositiveInt(
+                valueFor(properties, REDIS_POOL_MAX_TOTAL_KEY),
+                REDIS_POOL_MAX_TOTAL_KEY);
+        this.redisPoolMaxIdle = parseZeroOrPositiveInt(
+                valueFor(properties, REDIS_POOL_MAX_IDLE_KEY),
+                REDIS_POOL_MAX_IDLE_KEY);
+        if (redisPoolMaxIdle > redisPoolMaxTotal) {
+            throw new IllegalArgumentException(REDIS_POOL_MAX_IDLE_KEY
+                    + " must be less than or equal to "
+                    + REDIS_POOL_MAX_TOTAL_KEY);
+        }
+        this.redisPoolMinIdle = parseZeroOrPositiveInt(
+                valueFor(properties, REDIS_POOL_MIN_IDLE_KEY),
+                REDIS_POOL_MIN_IDLE_KEY);
+        if (redisPoolMinIdle > redisPoolMaxIdle) {
+            throw new IllegalArgumentException(REDIS_POOL_MIN_IDLE_KEY
+                    + " must be less than or equal to "
+                    + REDIS_POOL_MAX_IDLE_KEY);
+        }
+        this.redisKeyDedupPrefix = requireNotBlank(
+                valueFor(properties, REDIS_KEY_DEDUP_PREFIX_KEY),
+                REDIS_KEY_DEDUP_PREFIX_KEY);
+        this.redisPassword = loadRedisPassword(environment);
     }
 
     public String getValidatorRmiHost() {
@@ -94,6 +157,72 @@ public class ParserConfig {
 
     public int getParserTcpMaxXmlBytes() {
         return parserTcpMaxXmlBytes;
+    }
+
+    public String getRedisHost() {
+        return redisHost;
+    }
+
+    public int getRedisPort() {
+        return redisPort;
+    }
+
+    public int getRedisDatabase() {
+        return redisDatabase;
+    }
+
+    public int getRedisConnectTimeoutMs() {
+        return redisConnectTimeoutMs;
+    }
+
+    public int getRedisSocketTimeoutMs() {
+        return redisSocketTimeoutMs;
+    }
+
+    public int getRedisPoolMaxTotal() {
+        return redisPoolMaxTotal;
+    }
+
+    public int getRedisPoolMaxIdle() {
+        return redisPoolMaxIdle;
+    }
+
+    public int getRedisPoolMinIdle() {
+        return redisPoolMinIdle;
+    }
+
+    public String getRedisKeyDedupPrefix() {
+        return redisKeyDedupPrefix;
+    }
+
+    public Optional<String> getRedisPassword() {
+        return redisPassword;
+    }
+
+    @Override
+    public String toString() {
+        return "ParserConfig{"
+                + "validatorRmiHost='" + validatorRmiHost + '\''
+                + ", validatorRmiPort=" + validatorRmiPort
+                + ", validatorRmiServiceName='" + validatorRmiServiceName + '\''
+                + ", parserTcpBindHost='" + parserTcpBindHost + '\''
+                + ", parserTcpPort=" + parserTcpPort
+                + ", parserTcpWorkerThreads=" + parserTcpWorkerThreads
+                + ", parserTcpQueueCapacity=" + parserTcpQueueCapacity
+                + ", parserTcpSocketReadTimeoutMs=" + parserTcpSocketReadTimeoutMs
+                + ", parserTcpMaxFilenameBytes=" + parserTcpMaxFilenameBytes
+                + ", parserTcpMaxXmlBytes=" + parserTcpMaxXmlBytes
+                + ", redisHost='" + redisHost + '\''
+                + ", redisPort=" + redisPort
+                + ", redisDatabase=" + redisDatabase
+                + ", redisConnectTimeoutMs=" + redisConnectTimeoutMs
+                + ", redisSocketTimeoutMs=" + redisSocketTimeoutMs
+                + ", redisPoolMaxTotal=" + redisPoolMaxTotal
+                + ", redisPoolMaxIdle=" + redisPoolMaxIdle
+                + ", redisPoolMinIdle=" + redisPoolMinIdle
+                + ", redisKeyDedupPrefix='" + redisKeyDedupPrefix + '\''
+                + ", redisPasswordPresent=" + redisPassword.isPresent()
+                + '}';
     }
 
     private static Properties loadProperties() {
@@ -149,6 +278,37 @@ public class ParserConfig {
         }
 
         return parsed;
+    }
+
+    private static int parseZeroOrPositiveInt(String value, String key) {
+        String text = requireNotBlank(value, key);
+        int parsed;
+
+        try {
+            parsed = Integer.parseInt(text);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(key + " must be an integer", e);
+        }
+
+        if (parsed < 0) {
+            throw new IllegalArgumentException(key + " must be zero or greater");
+        }
+
+        return parsed;
+    }
+
+    private static Optional<String> loadRedisPassword(Function<String, String> environment) {
+        String systemPassword = System.getProperty(REDIS_PASSWORD_KEY);
+        if (systemPassword != null && !systemPassword.isBlank()) {
+            return Optional.of(systemPassword);
+        }
+
+        String environmentPassword = environment.apply(REDIS_PASSWORD_ENV_KEY);
+        if (environmentPassword != null && !environmentPassword.isBlank()) {
+            return Optional.of(environmentPassword);
+        }
+
+        return Optional.empty();
     }
 
     private static String requireNotBlank(String value, String key) {
