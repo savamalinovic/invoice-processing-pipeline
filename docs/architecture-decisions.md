@@ -39,4 +39,9 @@
 - Acknowledgment status value `1` means `ACCEPTED`; status value `0` means `REJECTED`; all other status values are invalid.
 - Watcher moves a file only after receiving `ACCEPTED` for the matching filename.
 - `REJECTED` keeps the file outside processed storage and logs the reason.
+- One Parser TCP connection transfers one invoice frame and one acknowledgment frame, then the connection is closed.
+- Parser TCP transport uses a bounded fixed worker pool.
+- `CallerRunsPolicy` provides backpressure when the Parser TCP task queue is full.
+- Malformed TCP frames are isolated to their individual client connections and do not stop the server.
+- ACK filename must match the incoming frame filename.
 - Configuration values will later be moved to external properties files.
