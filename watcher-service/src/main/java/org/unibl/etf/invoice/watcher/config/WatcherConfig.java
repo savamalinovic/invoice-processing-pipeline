@@ -2,6 +2,7 @@ package org.unibl.etf.invoice.watcher.config;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Path;
 import java.util.Properties;
 
 public class WatcherConfig {
@@ -12,6 +13,18 @@ public class WatcherConfig {
     private static final String PARSER_TCP_READ_TIMEOUT_MS_KEY = "parser.tcp.read.timeout.ms";
     private static final String PARSER_TCP_MAX_FILENAME_BYTES_KEY = "parser.tcp.max.filename.bytes";
     private static final String PARSER_TCP_MAX_XML_BYTES_KEY = "parser.tcp.max.xml.bytes";
+    private static final String WATCHER_INBOX_PATH_KEY = "watcher.inbox.path";
+    private static final String WATCHER_PROCESSED_PATH_KEY = "watcher.processed.path";
+    private static final String WATCHER_WORKER_THREADS_KEY = "watcher.worker.threads";
+    private static final String WATCHER_QUEUE_CAPACITY_KEY = "watcher.queue.capacity";
+    private static final String WATCHER_RECONCILIATION_INTERVAL_MS_KEY = "watcher.reconciliation.interval.ms";
+    private static final String WATCHER_RETRY_DELAY_MS_KEY = "watcher.retry.delay.ms";
+    private static final String WATCHER_FILE_STABILITY_CHECK_INTERVAL_MS_KEY =
+            "watcher.file.stability.check.interval.ms";
+    private static final String WATCHER_FILE_STABILITY_REQUIRED_CHECKS_KEY =
+            "watcher.file.stability.required.checks";
+    private static final String WATCHER_FILE_STABILITY_MAX_WAIT_MS_KEY =
+            "watcher.file.stability.max.wait.ms";
 
     private final String parserTcpHost;
     private final int parserTcpPort;
@@ -19,6 +32,15 @@ public class WatcherConfig {
     private final int parserTcpReadTimeoutMs;
     private final int parserTcpMaxFilenameBytes;
     private final int parserTcpMaxXmlBytes;
+    private final Path watcherInboxPath;
+    private final Path watcherProcessedPath;
+    private final int watcherWorkerThreads;
+    private final int watcherQueueCapacity;
+    private final long watcherReconciliationIntervalMs;
+    private final long watcherRetryDelayMs;
+    private final long watcherFileStabilityCheckIntervalMs;
+    private final int watcherFileStabilityRequiredChecks;
+    private final long watcherFileStabilityMaxWaitMs;
 
     public WatcherConfig() {
         Properties properties = loadProperties();
@@ -36,6 +58,38 @@ public class WatcherConfig {
         this.parserTcpMaxXmlBytes = parsePositiveInt(
                 valueFor(properties, PARSER_TCP_MAX_XML_BYTES_KEY),
                 PARSER_TCP_MAX_XML_BYTES_KEY);
+        this.watcherInboxPath = parsePath(valueFor(properties, WATCHER_INBOX_PATH_KEY), WATCHER_INBOX_PATH_KEY);
+        this.watcherProcessedPath = parsePath(
+                valueFor(properties, WATCHER_PROCESSED_PATH_KEY),
+                WATCHER_PROCESSED_PATH_KEY);
+        validateDifferentDirectories(watcherInboxPath, watcherProcessedPath);
+        this.watcherWorkerThreads = parsePositiveInt(
+                valueFor(properties, WATCHER_WORKER_THREADS_KEY),
+                WATCHER_WORKER_THREADS_KEY);
+        this.watcherQueueCapacity = parsePositiveInt(
+                valueFor(properties, WATCHER_QUEUE_CAPACITY_KEY),
+                WATCHER_QUEUE_CAPACITY_KEY);
+        this.watcherReconciliationIntervalMs = parsePositiveLong(
+                valueFor(properties, WATCHER_RECONCILIATION_INTERVAL_MS_KEY),
+                WATCHER_RECONCILIATION_INTERVAL_MS_KEY);
+        this.watcherRetryDelayMs = parseZeroOrPositiveLong(
+                valueFor(properties, WATCHER_RETRY_DELAY_MS_KEY),
+                WATCHER_RETRY_DELAY_MS_KEY);
+        this.watcherFileStabilityCheckIntervalMs = parsePositiveLong(
+                valueFor(properties, WATCHER_FILE_STABILITY_CHECK_INTERVAL_MS_KEY),
+                WATCHER_FILE_STABILITY_CHECK_INTERVAL_MS_KEY);
+        this.watcherFileStabilityRequiredChecks = parseAtLeast(
+                valueFor(properties, WATCHER_FILE_STABILITY_REQUIRED_CHECKS_KEY),
+                WATCHER_FILE_STABILITY_REQUIRED_CHECKS_KEY,
+                2);
+        this.watcherFileStabilityMaxWaitMs = parsePositiveLong(
+                valueFor(properties, WATCHER_FILE_STABILITY_MAX_WAIT_MS_KEY),
+                WATCHER_FILE_STABILITY_MAX_WAIT_MS_KEY);
+        if (watcherFileStabilityMaxWaitMs < watcherFileStabilityCheckIntervalMs) {
+            throw new IllegalArgumentException(WATCHER_FILE_STABILITY_MAX_WAIT_MS_KEY
+                    + " must be greater than or equal to "
+                    + WATCHER_FILE_STABILITY_CHECK_INTERVAL_MS_KEY);
+        }
     }
 
     public String getParserTcpHost() {
@@ -60,6 +114,42 @@ public class WatcherConfig {
 
     public int getParserTcpMaxXmlBytes() {
         return parserTcpMaxXmlBytes;
+    }
+
+    public Path getWatcherInboxPath() {
+        return watcherInboxPath;
+    }
+
+    public Path getWatcherProcessedPath() {
+        return watcherProcessedPath;
+    }
+
+    public int getWatcherWorkerThreads() {
+        return watcherWorkerThreads;
+    }
+
+    public int getWatcherQueueCapacity() {
+        return watcherQueueCapacity;
+    }
+
+    public long getWatcherReconciliationIntervalMs() {
+        return watcherReconciliationIntervalMs;
+    }
+
+    public long getWatcherRetryDelayMs() {
+        return watcherRetryDelayMs;
+    }
+
+    public long getWatcherFileStabilityCheckIntervalMs() {
+        return watcherFileStabilityCheckIntervalMs;
+    }
+
+    public int getWatcherFileStabilityRequiredChecks() {
+        return watcherFileStabilityRequiredChecks;
+    }
+
+    public long getWatcherFileStabilityMaxWaitMs() {
+        return watcherFileStabilityMaxWaitMs;
     }
 
     private static Properties loadProperties() {
@@ -115,6 +205,55 @@ public class WatcherConfig {
         }
 
         return parsed;
+    }
+
+    private static long parsePositiveLong(String value, String key) {
+        long parsed = parseLong(value, key);
+        if (parsed <= 0) {
+            throw new IllegalArgumentException(key + " must be greater than zero");
+        }
+        return parsed;
+    }
+
+    private static long parseZeroOrPositiveLong(String value, String key) {
+        long parsed = parseLong(value, key);
+        if (parsed < 0) {
+            throw new IllegalArgumentException(key + " must be zero or greater");
+        }
+        return parsed;
+    }
+
+    private static int parseAtLeast(String value, String key, int minimum) {
+        int parsed = parsePositiveInt(value, key);
+        if (parsed < minimum) {
+            throw new IllegalArgumentException(key + " must be at least " + minimum);
+        }
+        return parsed;
+    }
+
+    private static long parseLong(String value, String key) {
+        String text = requireNotBlank(value, key);
+
+        try {
+            return Long.parseLong(text);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(key + " must be an integer", e);
+        }
+    }
+
+    private static Path parsePath(String value, String key) {
+        return Path.of(requireNotBlank(value, key));
+    }
+
+    private static void validateDifferentDirectories(Path inboxPath, Path processedPath) {
+        Path normalizedInbox = inboxPath.toAbsolutePath().normalize();
+        Path normalizedProcessed = processedPath.toAbsolutePath().normalize();
+        if (normalizedInbox.equals(normalizedProcessed)) {
+            throw new IllegalArgumentException(WATCHER_INBOX_PATH_KEY
+                    + " and "
+                    + WATCHER_PROCESSED_PATH_KEY
+                    + " must not resolve to the same directory");
+        }
     }
 
     private static String requireNotBlank(String value, String key) {

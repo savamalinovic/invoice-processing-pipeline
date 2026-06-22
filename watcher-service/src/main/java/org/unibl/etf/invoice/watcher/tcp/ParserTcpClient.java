@@ -15,8 +15,9 @@ import org.unibl.etf.invoice.common.tcp.InvoiceFrameException;
 import org.unibl.etf.invoice.common.tcp.InvoiceTransferFrame;
 import org.unibl.etf.invoice.common.tcp.InvoiceTransferFrameCodec;
 import org.unibl.etf.invoice.watcher.config.WatcherConfig;
+import org.unibl.etf.invoice.watcher.processing.InvoiceSender;
 
-public class ParserTcpClient {
+public class ParserTcpClient implements InvoiceSender {
     public static final int MAX_ACK_MESSAGE_BYTES = 4096;
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ParserTcpClient.class);
@@ -74,6 +75,7 @@ public class ParserTcpClient {
         this.acknowledgmentCodec = new InvoiceAcknowledgmentCodec(maxFilenameBytes, MAX_ACK_MESSAGE_BYTES);
     }
 
+    @Override
     public InvoiceAcknowledgment send(String filename, byte[] xmlContent) throws ParserCommunicationException {
         String safeFilename = safeFilename(filename);
 

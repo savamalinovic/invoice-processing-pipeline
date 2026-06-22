@@ -2,7 +2,7 @@
 
 University Java project skeleton for an invoice processing system built as a Maven multi-module application.
 
-Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model, SHA-256 utility and TCP frame codecs in `common`, secure XML parsing in Parser, Parser TCP transport, Watcher-side TCP client transport, local validator business rules, Java RMI exposure for the Validator service, and a Parser-side RMI client.
+Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model, SHA-256 utility and TCP frame codecs in `common`, secure XML parsing in Parser, Parser TCP transport, Watcher folder monitoring and TCP delivery, local validator business rules, Java RMI exposure for the Validator service, and a Parser-side RMI client.
 
 RabbitMQ topology decisions are documented, but no MQ publisher or consumer has been implemented yet.
 
@@ -11,7 +11,7 @@ RabbitMQ topology decisions are documented, but no MQ publisher or consumer has 
 | Module | Purpose |
 | --- | --- |
 | `common` | Shared invoice domain model, RMI contracts, RabbitMQ topology constants, SHA-256 helper, and tested TCP frame/ACK codecs. |
-| `watcher-service` | Watcher skeleton with a TCP client for sending one invoice to Parser and receiving one acknowledgment; folder monitoring is not implemented yet. |
+| `watcher-service` | Folder-monitoring workflow that buffers XML invoice files, sends stable files to Parser over TCP, and moves accepted files to processed storage. |
 | `parser-service` | Secure XML parsing into the shared Invoice model, bounded TCP transport, Parser-side Validator RMI client, and smoke-test utility; complete Parser processing workflow not implemented yet. |
 | `validator-service` | Local invoice validation rules exposed through Java RMI. |
 | `enrichment-service` | Enrichment service skeleton. |
@@ -45,7 +45,9 @@ The shared TCP invoice frame codec, acknowledgment codec, and SHA-256 raw-byte u
 
 Parser TCP transport exists and uses a bounded worker pool, but actual Parser invoice processing and `ParserApplication` startup are not connected yet.
 
-Watcher-side TCP client transport is implemented. It calculates SHA-256 before sending, opens one TCP connection per invoice, sends one invoice frame, reads one acknowledgment, then closes the connection. Folder monitoring and file movement are not implemented yet.
+Watcher folder monitoring is implemented. It watches the configured inbox, also performs initial and periodic reconciliation scans, waits for XML files to become stable, sends each stable file through the Parser TCP client, and moves only matching `ACCEPTED` files to the configured processed folder.
+
+Rejected, oversized, unstable, unreadable, communication-failed, or move-failed files remain in the inbox and are retried by later reconciliation scans after the configured retry delay. Delivery is currently at least once: if Parser accepts a file but the local move fails, Watcher will retry it later. Future duplicate protection belongs in Redis/idempotency logic.
 
 ## RabbitMQ
 

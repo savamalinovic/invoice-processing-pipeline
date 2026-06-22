@@ -51,7 +51,23 @@
 - `ACCEPTED` and `REJECTED` are valid TCP protocol responses.
 - Watcher transport failures are represented separately as `ParserCommunicationException`.
 - Watcher verifies that the acknowledgment filename exactly matches the sent filename.
-- Automatic retries will be designed later with the Watcher buffering workflow.
+- Watcher monitors the configured inbox folder with Java `WatchService`.
+- Watcher also runs initial and periodic reconciliation scans so files are not lost when startup or file-system events are missed.
+- The inbox folder is the durable retry buffer until a file is moved to processed storage.
+- Watcher processes files with a fixed worker count and a bounded in-memory queue.
+- If the Watcher queue is full, the file remains in the inbox and a later reconciliation scan retries it.
+- Watcher tracks queued and processing files by normalized absolute path to avoid concurrent duplicate processing of the same file.
+- Watcher accepts only regular, non-symlink `.xml` files directly inside the inbox folder.
+- Watcher waits for repeated unchanged file size and last-modified timestamps before reading a file.
+- Watcher rechecks file metadata after reading; changed files are retried later instead of being sent.
+- Oversized XML files are rejected before reading so no oversized byte array is allocated.
+- Rejected, unstable, unreadable, communication-failed, and move-failed files remain in the inbox and are retried after the configured delay.
+- Watcher does not create one scheduled task per failed file; retry timing is enforced during reconciliation scans.
+- Watcher moves a file only after receiving `ACCEPTED` for the matching filename.
+- Watcher prefers atomic moves to processed storage and falls back to a normal move when atomic move is unavailable.
+- Watcher never overwrites an existing processed file; destination filename collisions receive a numeric suffix.
+- Watcher delivery is currently at least once. If Parser accepts an invoice but the processed move fails, Watcher may send the file again later.
+- Future Redis-based duplicate protection will make accepted invoice handling idempotent.
 - Parser TCP transport uses a bounded fixed worker pool.
 - `CallerRunsPolicy` provides backpressure when the Parser TCP task queue is full.
 - Malformed TCP frames are isolated to their individual client connections and do not stop the server.
