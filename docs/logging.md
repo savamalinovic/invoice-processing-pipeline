@@ -13,6 +13,7 @@ Implemented runnable services log to the console and to their own rolling file:
 - Approval client: `${LOG_DIR:-logs}/approval-client.log`
 - Aggregator: `${LOG_DIR:-logs}/aggregator-service.log`
 - Monitor client: `${LOG_DIR:-logs}/monitor-client.log`
+- REST API: `${LOG_DIR:-logs}/rest-api-service.log`
 
 Rolling files use UTF-8, UTC timestamps, daily rollover, a 10 MB file size trigger, 14 days of retention and a 250 MB total archive cap. The default log directory is `logs/`; set `LOG_DIR` to override it. Set `LOG_LEVEL` to override the default production root level of `INFO`.
 
@@ -55,6 +56,8 @@ Approval client logs JavaFX application startup, backend startup requests, backe
 Aggregator logs RabbitMQ startup, connection establishment, queue and binding declaration, consumer registration, delivery validation failures, repository processing, ACK/NACK/REJECT operations, Redis repository initialization and closure, created and updated invoice state, approved client summary creation or update, duplicate event markers, stale lifecycle events, no-change events, transaction retries, version changes, index updates, UDP multicast sender startup/shutdown, approved notification send attempts and shutdown cleanup. Logs include `messageId`, `invoiceId`, `routingKey`, `status`, `retryCount`, `consumerTag`, notification byte length or retry attempt when available, without logging full invoices, validation-error contents, complete notification JSON, JSON records, client email addresses, item details, passwords or Redis/RabbitMQ credentials.
 
 Monitor client logs JavaFX startup, configuration loading, receiver startup, socket binding, multicast group joins, receiver thread startup, valid approved notification receipt, malformed datagrams, duplicate suppression, table trimming, receiver failures and shutdown cleanup. Logs include `invoiceId`, `status`, `totalBAM`, datagram byte length, source address or multicast endpoint when available, without logging complete notification JSON, full invoices, client email addresses, JIB values, passwords or credentials.
+
+REST API logs startup, Redis query repository initialization, HTTP binding, safe access records, invoice list counts, invoice lookup outcomes, statistics calculation and shutdown. It logs route categories instead of raw JIB paths, and never logs complete invoice JSON, Redis passwords, client email addresses or stack traces in API responses.
 
 Use parameterized logging instead of string concatenation:
 

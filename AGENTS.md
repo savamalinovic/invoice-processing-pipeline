@@ -46,6 +46,13 @@
 - Never use Redis floating-point increment commands for money.
 - Terminal invoice statuses must not regress to earlier lifecycle states.
 - REST-facing Redis access must use maintained indexes rather than `KEYS`.
+- REST API reads only Aggregator-owned Redis projections.
+- REST API listing must use maintained Redis indexes and never `KEYS` or `SCAN`.
+- REST API HTTP resources must not contain Jedis code.
+- REST API errors must be JSON and must not expose stack traces.
+- REST API monetary statistics must use `BigDecimal`.
+- REST API public `pending` status maps to `PENDING_APPROVAL`.
+- REST API service must not depend on aggregator-service implementation classes.
 - Multicast notification occurs only after Redis commit.
 - UDP multicast is best effort and must not be described as reliable delivery.
 - Duplicate, stale and no-change events must not update client totals or emit notifications.

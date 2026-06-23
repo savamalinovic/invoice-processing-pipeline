@@ -4,7 +4,7 @@
 
 - Use Java 21 and a Maven multi-module architecture.
 - Do not use Docker.
-- Jackson `2.22.0` is used for shared JSON serialization.
+- Jackson `2.19.2` is used for shared JSON serialization.
 - All MQ stages use the shared `InvoiceEvent` envelope.
 - `LocalDate` values and monetary `BigDecimal` values are preserved by the shared JSON codec.
 - Redis will use port `6379`.
@@ -140,6 +140,15 @@
 - Parser TCP service will use port `5000`.
 - RMI registry will use port `1099`.
 - REST API will use port `8080`.
+- REST API is a read-only HTTP projection over Aggregator-owned Redis state.
+- REST API depends on `common` contracts, not on Aggregator service implementation classes.
+- REST API does not use RabbitMQ, UDP multicast or inter-service HTTP calls as a data source.
+- REST API list reads use sorted-set indexes instead of `KEYS` or `SCAN`, preserving newest-first index order.
+- REST API public status values are `approved`, `rejected`, `failed` and `pending`; `pending` maps to `PENDING_APPROVAL`, while retry statuses remain internal.
+- REST API statistics use exact `BigDecimal` arithmetic; `averageBAM` is calculated only over invoices whose positive BAM amount is known.
+- REST API separates Redis repository, query service and Jersey resource responsibilities.
+- REST API maps invalid requests to JSON `400`, missing resources to JSON `404`, unavailable Redis to JSON `503`, corrupt Redis projection data to JSON `500` and unexpected failures to safe JSON `500`.
+- REST API startup order is configuration, shared aggregate JSON codec, Redis query repository, query service and embedded Grizzly HTTP server; shutdown closes HTTP before Redis.
 - UDP multicast will use group `239.0.0.1` and port `4446`.
 - TCP frame format:
 

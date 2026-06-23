@@ -19,7 +19,7 @@ RabbitMQ topology decisions are documented. Parser publishing is implemented, En
 | `approval-client` | JavaFX manual-approval client with a headless RabbitMQ backend for pending invoice decisions. |
 | `aggregator-service` | Runnable lifecycle aggregator: consumes RabbitMQ invoice events, applies the deterministic reducer, persists Redis records, indexes and approved-client summaries, and sends best-effort UDP multicast notifications for new approvals. |
 | `monitor-client` | JavaFX monitor client that receives approved-invoice UDP multicast notifications. |
-| `rest-api-service` | REST API service skeleton. |
+| `rest-api-service` | Read-only Redis-backed REST API over Aggregator projections. |
 | `invoice-generator` | Invoice generator skeleton. |
 
 ## Prerequisites
@@ -159,6 +159,38 @@ Optional Aggregator multicast integration tests are skipped during normal builds
 
 ```bash
 ./mvnw -pl aggregator-service -Dmulticast.integration.tests=true test
+```
+
+## REST API Service
+
+The REST API service is a read-only Jersey 3 application running on embedded Grizzly. It reads exclusively from the Aggregator-owned Redis projection: complete records from `invoice:{id}`, all invoice IDs from `invoices`, status indexes from `invoices:status:{STATUS}`, and client summaries from `client:{jib}`. It does not use RabbitMQ, multicast, another REST service, or in-memory copies as its source of truth.
+
+Default address:
+
+```bash
+http://127.0.0.1:8080/api/
+```
+
+Launch:
+
+```bash
+REDIS_PASSWORD=... ./mvnw -pl rest-api-service exec
+```
+
+Endpoints:
+
+- `GET /api/invoices` returns all complete aggregate records, newest first.
+- `GET /api/invoices?status=approved|rejected|failed|pending` filters by public status. `pending` maps to internal `PENDING_APPROVAL`; retry-ready states are not public.
+- `GET /api/invoices/{id}` returns one complete aggregate record or JSON `404`.
+- `GET /api/clients/{jib}/summary` returns an approved-client summary for a 13-digit JIB or JSON `404`.
+- `GET /api/stats` returns `totalInvoices`, exact `totalBAM`, `averageBAM`, and `pendingCount`.
+
+`averageBAM` is calculated over records whose BAM amount is known and positive; records without `totalBam` are excluded from the average denominator. API errors are JSON and do not expose stack traces or credentials.
+
+Optional REST Redis tests are skipped during normal builds. Run them only when Redis is available:
+
+```bash
+./mvnw -pl rest-api-service -Dredis.integration.tests=true test
 ```
 
 Watcher folder monitoring is implemented. It watches the configured inbox, also performs initial and periodic reconciliation scans, waits for XML files to become stable, sends each stable file through the Parser TCP client, and moves only matching `ACCEPTED` files to the configured processed folder.

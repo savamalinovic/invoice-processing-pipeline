@@ -4,7 +4,7 @@ public final class RestApiApplication {
     private RestApiApplication() {
     }
 
-    public static void main(String[] args) {
-        System.out.println("REST API service skeleton started.");
+    public static void main(String[] args) throws InterruptedException {
+        org.unibl.etf.invoice.restapi.RestApiApplication.main(args);
     }
 }
