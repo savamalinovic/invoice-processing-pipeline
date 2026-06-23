@@ -16,7 +16,7 @@ RabbitMQ topology decisions are documented. Parser publishing is implemented, En
 | `validator-service` | Local invoice validation rules exposed through Java RMI. |
 | `enrichment-service` | Runnable enrichment workflow: consumes validated and retry-ready invoice events, calculates BAM totals using exchange rates, and publishes enriched, retry or failed events. |
 | `approval-service` | Runnable backend Approval workflow: consumes enriched invoices and publishes automatic approvals or pending-approval events. |
-| `approval-client` | Approval client skeleton. |
+| `approval-client` | Headless manual-approval messaging backend; JavaFX GUI is not implemented yet. |
 | `aggregator-service` | Aggregator service skeleton. |
 | `monitor-client` | Monitor client skeleton. |
 | `rest-api-service` | REST API service skeleton. |
@@ -63,7 +63,9 @@ Exchange-rate unavailability is represented with reason `RATE_UNAVAILABLE`. An i
 
 The Approval service owns and declares durable `q.approval.enriched`, consumes `invoices.enriched` events with manual acknowledgments, and trusts the `totalBam` and `rateSource` fields calculated by Enrichment. The automatic approval threshold is configured in `approval.properties` with `approval.auto.threshold.bam`, defaults to `100.00`, and is compared with `BigDecimal.compareTo`; invoices with `totalBam <= threshold` are published as `APPROVED` to `invoices.approved`, while larger invoices are published as `PENDING_APPROVAL` to `invoices.pending_approval`. Each Approval-created event receives a fresh message ID and preserves the source retry count.
 
-Approval acknowledges the enriched source delivery only after the outgoing approved or pending-approval publication is persistent, confirmed by RabbitMQ and not returned by mandatory routing. Approval declares only its own input queue and the shared exchange; it does not declare Approval-client or Aggregator queues, so `invoices.pending_approval` and `invoices.approved` may be unroutable until downstream topology exists. Approval-client, manual approval and rejection are not implemented yet.
+Approval acknowledges the enriched source delivery only after the outgoing approved or pending-approval publication is persistent, confirmed by RabbitMQ and not returned by mandatory routing. Approval declares only its own input queue and the shared exchange; it does not declare Approval-client or Aggregator queues, so `invoices.pending_approval` and `invoices.approved` may be unroutable until downstream topology exists.
+
+The Approval client now provides the headless backend for future manual review. It owns durable queue `q.approval-client.pending`, bound to `invoices.pending_approval`, and consumes with manual acknowledgments and finite prefetch. Valid pending deliveries remain unacknowledged while awaiting a user decision exposed through asynchronous backend methods. Manual approve publishes `invoices.approved` with reason `MANUAL_APPROVED`; manual reject publishes `invoices.rejected` with a required nonblank reason using `MANUAL_REJECTED: <reason>`. The original pending delivery is acknowledged only after the outgoing decision publication is confirmed and not returned by mandatory routing. If the client closes with unresolved requests, those unacknowledged deliveries return to RabbitMQ for redelivery. The JavaFX GUI is intentionally not implemented yet.
 
 Optional real-Redis integration tests are skipped during normal builds. Run them only when a Redis server is available:
 
@@ -89,6 +91,12 @@ The Approval service has unit coverage in the normal build. Optional RabbitMQ in
 
 ```bash
 ./mvnw -pl approval-service -Drabbitmq.integration.tests=true test
+```
+
+Approval-client unit coverage runs in the normal build. When RabbitMQ integration tests are added or enabled for local broker verification, use:
+
+```bash
+./mvnw -pl approval-client -Drabbitmq.integration.tests=true test
 ```
 
 Watcher folder monitoring is implemented. It watches the configured inbox, also performs initial and periodic reconciliation scans, waits for XML files to become stable, sends each stable file through the Parser TCP client, and moves only matching `ACCEPTED` files to the configured processed folder.

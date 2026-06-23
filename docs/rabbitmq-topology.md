@@ -36,6 +36,11 @@ Approval publishes:
 - `invoices.approved`
 - `invoices.pending_approval`
 
+Approval-client publishes manual decisions to:
+
+- `invoices.approved`
+- `invoices.rejected`
+
 ## Bindings
 
 | Queue | Binding routing key |
@@ -102,6 +107,16 @@ Retry-ready deliveries are accepted only when the routing key is `invoices.retry
 Approval owns and idempotently declares the durable `q.approval.enriched` queue, then binds it to `invoices.events` with the `invoices.enriched` routing key. The consumer uses manual acknowledgments, finite configurable prefetch and one channel per configured consumer registration.
 
 Enriched deliveries are accepted only when the routing key is `invoices.enriched`, status is `ENRICHED`, message ID is nonblank, invoice is present and invoice ID is nonblank. Malformed JSON and incompatible deliveries are rejected without requeue before handler invocation. Handler-declared permanent failures are rejected without requeue. Handler-declared temporary failures, including outgoing publication failure, are nacked with requeue.
+
+## Approval-Client Pending Consumer
+
+Approval-client owns and idempotently declares durable queue `q.approval-client.pending`, then binds it to `invoices.events` with routing key `invoices.pending_approval`. It consumes with manual acknowledgments, one consumer channel and finite configurable prefetch.
+
+Valid `PENDING_APPROVAL` deliveries are registered as local pending requests and intentionally remain unacknowledged while a human decision is outstanding. The incoming event `messageId` is the local request ID. Prefetch bounds the number of pending deliveries a client instance can hold at once, and multiple Approval-client instances compete for deliveries from the shared queue.
+
+Manual approval publishes an `APPROVED` event to `invoices.approved`; manual rejection publishes a `REJECTED` event to `invoices.rejected` and requires a nonblank reason. Approval-client uses persistent mandatory JSON publication with publisher confirms and checks mandatory returns. The original `invoices.pending_approval` delivery is acknowledged only after the outgoing decision publication is confirmed and routable.
+
+If decision publication fails, the pending delivery remains unacknowledged and the user can retry the decision. If publication succeeds but the source ACK fails, the outcome is uncertain under at-least-once delivery and duplicate decision events are possible after redelivery. On shutdown, unresolved deliveries are left unacknowledged and RabbitMQ requeues them when the consumer channel closes.
 
 ## Connection Model
 

@@ -60,6 +60,11 @@
 - Shared DTOs, enums, contracts and constants belong in `common`.
 - Do not hardcode ports, credentials, folder paths or URLs in Java source.
 - Implement only the explicitly requested step.
+- GUI threads must never perform blocking network operations.
+- Human-decision messages remain unacknowledged until the confirmed outgoing decision publication succeeds.
+- Manual invoice rejection requires a nonblank rejection reason.
+- UI models must not expose mutable internal processing state.
+- Approval-client messaging code must remain independent of JavaFX.
 - Prefer clear code suitable for explanation at a university defense.
 - Run the complete Maven build after every change.
 - Summarize changed files and verification results.

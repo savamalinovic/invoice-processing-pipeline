@@ -77,6 +77,17 @@
 - Approval delivery is at least once and duplicate approved or pending-approval events are possible if publication succeeded but source acknowledgment was lost.
 - Approval startup order is configuration, shared JSON codec, event factory, publisher, publisher startup, decision handler and enriched consumer.
 - Approval shutdown closes the enriched consumer, then the publisher, then releases its keep-alive latch.
+- Approval-client consumes `invoices.pending_approval` from its owned durable queue `q.approval-client.pending`.
+- Approval-client uses the incoming pending event `messageId` as the local manual-review request ID.
+- Approval-client publishes every manual decision with a fresh outgoing message ID.
+- Approval-client manual rejection requires a nonblank user reason and trims leading and trailing whitespace.
+- Approval-client leaves the RabbitMQ pending delivery unacknowledged while awaiting user action.
+- Approval-client exposes detached UI-facing pending events so GUI mutation cannot change internal processing state.
+- Approval-client GUI callers use asynchronous decision methods and must not perform blocking network work on the GUI thread.
+- Approval-client acknowledges the pending delivery only after the outgoing manual decision publication is confirmed and not returned.
+- Approval-client publication failure leaves the request pending so the user can retry the decision.
+- Approval-client publication success followed by ACK failure is an uncertain at-least-once outcome and may create duplicate decision events after redelivery.
+- Approval-client does not claim exactly-once manual-decision behavior.
 - Malformed XML and integrity failures remain in the Watcher inbox under the current Watcher retry behavior.
 - Parser TCP service will use port `5000`.
 - RMI registry will use port `1099`.
