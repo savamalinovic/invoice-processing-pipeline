@@ -125,6 +125,17 @@
 - Aggregator sends notifications only for new `APPROVED` transitions and never for duplicate, stale, no-change, non-approved or repeated approved events.
 - Aggregator startup order is configuration, shared codecs, reducer, Redis repository, repository processor, notification codec, notification factory, UDP sender startup, notifying processor, routing policy and RabbitMQ consumer startup. Shutdown closes the RabbitMQ consumer, UDP sender and Redis repository in that order.
 - UDP multicast currently targets group `239.0.0.1` and port `4446`; no reliable delivery guarantee is claimed.
+- Monitor is a multicast-only JavaFX consumer of approved invoice notifications.
+- Monitor has no Redis, RabbitMQ or REST dependency and does not poll any service.
+- Monitor uses one long-lived UDP multicast socket and one receiver thread per application instance.
+- Monitor creates the multicast socket unbound, enables socket address reuse, binds to the configured port, then joins the multicast group so multiple Monitor instances can bind the same port where the operating system supports it.
+- Monitor uses the operating system default multicast interface unless `multicast.network.interface` is configured; configured interfaces are validated at receiver startup.
+- Monitor parses only the exact received datagram byte range and never parses unused receive-buffer bytes.
+- Monitor rejects empty, oversized, malformed or incompatible datagrams without stopping the receive loop.
+- Monitor dispatches receiver-thread GUI updates through its own `UiDispatcher`.
+- Monitor suppresses only exact duplicate notifications with a bounded local cache.
+- Monitor displayed history is bounded by configuration, newest notifications are shown first, and clearing the table does not restart or stop the receiver.
+- Monitor multicast has no replay or reliability guarantee; closing one Monitor does not affect Aggregator or other Monitor instances.
 - Malformed XML and integrity failures remain in the Watcher inbox under the current Watcher retry behavior.
 - Parser TCP service will use port `5000`.
 - RMI registry will use port `1099`.

@@ -12,6 +12,7 @@ Implemented runnable services log to the console and to their own rolling file:
 - Approval: `${LOG_DIR:-logs}/approval-service.log`
 - Approval client: `${LOG_DIR:-logs}/approval-client.log`
 - Aggregator: `${LOG_DIR:-logs}/aggregator-service.log`
+- Monitor client: `${LOG_DIR:-logs}/monitor-client.log`
 
 Rolling files use UTF-8, UTC timestamps, daily rollover, a 10 MB file size trigger, 14 days of retention and a 250 MB total archive cap. The default log directory is `logs/`; set `LOG_DIR` to override it. Set `LOG_LEVEL` to override the default production root level of `INFO`.
 
@@ -52,6 +53,8 @@ Approval logs startup, topology declaration, consumer registration, enriched inv
 Approval client logs JavaFX application startup, backend startup requests, backend connection success or failure, initial snapshot loading, listener dispatch, pending-list reconciliation, approve/reject submission, decision completion, uncertain settlement warnings and shutdown cleanup. Logs include `requestId`, `invoiceId`, `status`, `retryCount` or pending counts when available, without logging full invoices, item lists, client email addresses, complete rejection reasons, passwords or broker credentials.
 
 Aggregator logs RabbitMQ startup, connection establishment, queue and binding declaration, consumer registration, delivery validation failures, repository processing, ACK/NACK/REJECT operations, Redis repository initialization and closure, created and updated invoice state, approved client summary creation or update, duplicate event markers, stale lifecycle events, no-change events, transaction retries, version changes, index updates, UDP multicast sender startup/shutdown, approved notification send attempts and shutdown cleanup. Logs include `messageId`, `invoiceId`, `routingKey`, `status`, `retryCount`, `consumerTag`, notification byte length or retry attempt when available, without logging full invoices, validation-error contents, complete notification JSON, JSON records, client email addresses, item details, passwords or Redis/RabbitMQ credentials.
+
+Monitor client logs JavaFX startup, configuration loading, receiver startup, socket binding, multicast group joins, receiver thread startup, valid approved notification receipt, malformed datagrams, duplicate suppression, table trimming, receiver failures and shutdown cleanup. Logs include `invoiceId`, `status`, `totalBAM`, datagram byte length, source address or multicast endpoint when available, without logging complete notification JSON, full invoices, client email addresses, JIB values, passwords or credentials.
 
 Use parameterized logging instead of string concatenation:
 

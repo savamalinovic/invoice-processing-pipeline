@@ -18,7 +18,7 @@ RabbitMQ topology decisions are documented. Parser publishing is implemented, En
 | `approval-service` | Runnable backend Approval workflow: consumes enriched invoices and publishes automatic approvals or pending-approval events. |
 | `approval-client` | JavaFX manual-approval client with a headless RabbitMQ backend for pending invoice decisions. |
 | `aggregator-service` | Runnable lifecycle aggregator: consumes RabbitMQ invoice events, applies the deterministic reducer, persists Redis records, indexes and approved-client summaries, and sends best-effort UDP multicast notifications for new approvals. |
-| `monitor-client` | Monitor client skeleton. |
+| `monitor-client` | JavaFX monitor client that receives approved-invoice UDP multicast notifications. |
 | `rest-api-service` | REST API service skeleton. |
 | `invoice-generator` | Invoice generator skeleton. |
 
@@ -121,7 +121,33 @@ After a new approval is committed to Redis, Aggregator sends a best-effort UDP m
 {"invoiceId":"INV-1","clientName":"Client Name","totalBAM":123.45,"status":"APPROVED","timestamp":"2026-06-23T10:15:30Z"}
 ```
 
-UDP multicast has no delivery guarantee. Local serialization or send failures are logged and do not requeue the already-committed RabbitMQ event. Monitor client multicast receiving is not implemented yet.
+UDP multicast has no delivery guarantee. Local serialization or send failures are logged and do not requeue the already-committed RabbitMQ event. The Monitor client can receive these notifications over multicast.
+
+## Monitor Client
+
+The Monitor client is a JavaFX GUI that joins UDP multicast group `239.0.0.1` on port `4446` and receives shared `ApprovedInvoiceNotification` JSON. It is multicast-only: it does not poll REST, read Redis, or access RabbitMQ.
+
+Several Monitor instances may run at the same time on the same machine where the operating system supports multicast socket reuse. Each instance keeps its own bounded displayed history and local bounded exact-duplicate cache.
+
+The table displays only fields present in the multicast notification: Invoice ID, Client name, Total BAM, Status, Notification timestamp, and Received timestamp. Exact duplicate suppression is local and includes the invoice/timestamp notification identity rather than only the invoice ID.
+
+UDP multicast remains best effort and has no replay or reliability guarantee. Under WSL or constrained networks, multicast loopback/interface support may depend on the host networking setup. To bind a specific interface, use the optional override:
+
+```bash
+./mvnw -pl monitor-client javafx:run -Dmulticast.network.interface=lo
+```
+
+Launch the Monitor GUI with a graphical desktop available:
+
+```bash
+./mvnw -pl monitor-client javafx:run
+```
+
+Optional multicast integration tests are skipped during normal builds. Run them only when the local network stack supports multicast:
+
+```bash
+./mvnw -pl monitor-client -Dmulticast.integration.tests=true test
+```
 
 Optional Aggregator Redis integration tests are skipped during normal builds. Run them only when Redis is available:
 

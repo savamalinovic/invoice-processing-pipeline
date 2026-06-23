@@ -78,6 +78,11 @@
 - UI models must not expose mutable internal processing state.
 - UI controllers must depend on backend facades rather than RabbitMQ channels, connections or publishers.
 - Approval-client messaging code must remain independent of JavaFX.
+- Monitor must not replace multicast receiving with REST polling, Redis access or RabbitMQ access.
+- Multicast receivers must parse only the exact received datagram bytes, not unused receive-buffer contents.
+- Monitor receiver-thread GUI updates must use UiDispatcher or Platform.runLater.
+- Monitor history and duplicate tracking must be bounded.
+- Several Monitor instances must be able to bind the multicast port where the operating system supports it.
 - Prefer clear code suitable for explanation at a university defense.
 - Run the complete Maven build after every change.
 - Summarize changed files and verification results.

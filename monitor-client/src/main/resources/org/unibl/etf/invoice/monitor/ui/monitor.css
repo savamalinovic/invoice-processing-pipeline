@@ -1,0 +1,96 @@
+.app-root {
+    -fx-font-family: "System";
+    -fx-font-size: 13px;
+    -fx-background-color: #f4f6f8;
+}
+
+.app-header {
+    -fx-background-color: #263238;
+    -fx-padding: 14 18;
+}
+
+.app-title {
+    -fx-font-size: 20px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #ffffff;
+}
+
+.status-badge {
+    -fx-background-radius: 4;
+    -fx-padding: 5 9;
+    -fx-font-weight: 700;
+}
+
+.status-listening {
+    -fx-background-color: #dfeee6;
+    -fx-text-fill: #1d5c3b;
+}
+
+.status-stopped {
+    -fx-background-color: #eceff1;
+    -fx-text-fill: #37474f;
+}
+
+.status-error {
+    -fx-background-color: #f6dddd;
+    -fx-text-fill: #8a2525;
+}
+
+.endpoint-label {
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: 700;
+}
+
+.table-panel {
+    -fx-padding: 14;
+    -fx-background-color: #ffffff;
+}
+
+.table-view {
+    -fx-border-color: #d7dee2;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: #e9eef1;
+}
+
+.table-view .column-header .label {
+    -fx-text-fill: #263238;
+    -fx-font-weight: 700;
+}
+
+.approved-status-cell {
+    -fx-font-weight: 700;
+    -fx-text-fill: #1d5c3b;
+}
+
+.bottom-bar {
+    -fx-padding: 8 14;
+    -fx-spacing: 8;
+    -fx-background-color: #e9eef1;
+    -fx-border-color: #d3dbdf transparent transparent transparent;
+}
+
+.counter-label {
+    -fx-text-fill: #34444c;
+    -fx-font-weight: 700;
+}
+
+.status-row {
+    -fx-padding: 2 0 0 0;
+}
+
+.status-label {
+    -fx-font-weight: 700;
+    -fx-text-fill: #455a64;
+}
+
+.clear-button {
+    -fx-background-color: #455a64;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: 700;
+    -fx-background-radius: 4;
+    -fx-padding: 6 14;
+}
