@@ -21,6 +21,9 @@ public class EnrichmentConfig {
     private static final String RABBITMQ_CONSUMER_PREFETCH_KEY = "rabbitmq.consumer.prefetch";
     private static final String RABBITMQ_CONSUMER_COUNT_KEY = "rabbitmq.consumer.count";
     private static final String RABBITMQ_SHUTDOWN_TIMEOUT_MS_KEY = "rabbitmq.shutdown.timeout.ms";
+    private static final String RABBITMQ_PUBLISHER_CONFIRM_TIMEOUT_MS_KEY =
+            "rabbitmq.publisher.confirm.timeout.ms";
+    private static final String RABBITMQ_RETRY_DELAY_MS_KEY = "rabbitmq.retry.delay.ms";
     private static final String RABBITMQ_PASSWORD_KEY = "rabbitmq.password";
     private static final String EXCHANGE_RATE_API_URL_KEY = "exchange.rate.api.url";
     private static final String EXCHANGE_RATE_API_CONNECT_TIMEOUT_MS_KEY =
@@ -49,6 +52,8 @@ public class EnrichmentConfig {
     private final int rabbitMqConsumerPrefetch;
     private final int rabbitMqConsumerCount;
     private final int rabbitMqShutdownTimeoutMs;
+    private final int rabbitMqPublisherConfirmTimeoutMs;
+    private final int rabbitMqRetryDelayMs;
     private final Optional<String> rabbitMqPassword;
     private final URI exchangeRateApiUrl;
     private final int exchangeRateApiConnectTimeoutMs;
@@ -97,6 +102,14 @@ public class EnrichmentConfig {
         this.rabbitMqShutdownTimeoutMs = parsePositiveInt(
                 valueFor(properties, RABBITMQ_SHUTDOWN_TIMEOUT_MS_KEY),
                 RABBITMQ_SHUTDOWN_TIMEOUT_MS_KEY);
+        this.rabbitMqPublisherConfirmTimeoutMs = parsePositiveInt(
+                valueFor(properties, RABBITMQ_PUBLISHER_CONFIRM_TIMEOUT_MS_KEY),
+                RABBITMQ_PUBLISHER_CONFIRM_TIMEOUT_MS_KEY);
+        this.rabbitMqRetryDelayMs = parseRangeInt(
+                valueFor(properties, RABBITMQ_RETRY_DELAY_MS_KEY),
+                RABBITMQ_RETRY_DELAY_MS_KEY,
+                1,
+                Integer.MAX_VALUE);
         this.rabbitMqPassword = loadRabbitMqPassword(environment);
         this.exchangeRateApiUrl = parseHttpsUri(valueFor(properties, EXCHANGE_RATE_API_URL_KEY),
                 EXCHANGE_RATE_API_URL_KEY);
@@ -186,6 +199,14 @@ public class EnrichmentConfig {
         return rabbitMqShutdownTimeoutMs;
     }
 
+    public int getRabbitMqPublisherConfirmTimeoutMs() {
+        return rabbitMqPublisherConfirmTimeoutMs;
+    }
+
+    public int getRabbitMqRetryDelayMs() {
+        return rabbitMqRetryDelayMs;
+    }
+
     public Optional<String> getRabbitMqPassword() {
         return rabbitMqPassword;
     }
@@ -262,6 +283,8 @@ public class EnrichmentConfig {
                 + ", rabbitMqConsumerPrefetch=" + rabbitMqConsumerPrefetch
                 + ", rabbitMqConsumerCount=" + rabbitMqConsumerCount
                 + ", rabbitMqShutdownTimeoutMs=" + rabbitMqShutdownTimeoutMs
+                + ", rabbitMqPublisherConfirmTimeoutMs=" + rabbitMqPublisherConfirmTimeoutMs
+                + ", rabbitMqRetryDelayMs=" + rabbitMqRetryDelayMs
                 + ", rabbitMqPasswordPresent=" + rabbitMqPassword.isPresent()
                 + ", exchangeRateApiUrl=" + exchangeRateApiUrl
                 + ", exchangeRateApiConnectTimeoutMs=" + exchangeRateApiConnectTimeoutMs

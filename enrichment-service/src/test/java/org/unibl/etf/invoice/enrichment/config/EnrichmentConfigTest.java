@@ -28,6 +28,9 @@ class EnrichmentConfigTest {
     private static final String RABBITMQ_CONSUMER_PREFETCH_KEY = "rabbitmq.consumer.prefetch";
     private static final String RABBITMQ_CONSUMER_COUNT_KEY = "rabbitmq.consumer.count";
     private static final String RABBITMQ_SHUTDOWN_TIMEOUT_MS_KEY = "rabbitmq.shutdown.timeout.ms";
+    private static final String RABBITMQ_PUBLISHER_CONFIRM_TIMEOUT_MS_KEY =
+            "rabbitmq.publisher.confirm.timeout.ms";
+    private static final String RABBITMQ_RETRY_DELAY_MS_KEY = "rabbitmq.retry.delay.ms";
     private static final String RABBITMQ_PASSWORD_KEY = "rabbitmq.password";
     private static final String EXCHANGE_RATE_API_URL_KEY = "exchange.rate.api.url";
     private static final String EXCHANGE_RATE_API_CONNECT_TIMEOUT_MS_KEY =
@@ -56,6 +59,8 @@ class EnrichmentConfigTest {
             RABBITMQ_CONSUMER_PREFETCH_KEY,
             RABBITMQ_CONSUMER_COUNT_KEY,
             RABBITMQ_SHUTDOWN_TIMEOUT_MS_KEY,
+            RABBITMQ_PUBLISHER_CONFIRM_TIMEOUT_MS_KEY,
+            RABBITMQ_RETRY_DELAY_MS_KEY,
             RABBITMQ_PASSWORD_KEY,
             EXCHANGE_RATE_API_URL_KEY,
             EXCHANGE_RATE_API_CONNECT_TIMEOUT_MS_KEY,
@@ -105,6 +110,8 @@ class EnrichmentConfigTest {
         assertEquals(10, config.getRabbitMqConsumerPrefetch());
         assertEquals(4, config.getRabbitMqConsumerCount());
         assertEquals(5000, config.getRabbitMqShutdownTimeoutMs());
+        assertEquals(5000, config.getRabbitMqPublisherConfirmTimeoutMs());
+        assertEquals(10000, config.getRabbitMqRetryDelayMs());
         assertTrue(config.getRabbitMqPassword().isEmpty());
         assertEquals(URI.create("https://open.er-api.com/v6/latest/BAM"), config.getExchangeRateApiUrl());
         assertEquals(3000, config.getExchangeRateApiConnectTimeoutMs());
@@ -134,6 +141,8 @@ class EnrichmentConfigTest {
         System.setProperty(RABBITMQ_CONSUMER_PREFETCH_KEY, "7");
         System.setProperty(RABBITMQ_CONSUMER_COUNT_KEY, "2");
         System.setProperty(RABBITMQ_SHUTDOWN_TIMEOUT_MS_KEY, "3000");
+        System.setProperty(RABBITMQ_PUBLISHER_CONFIRM_TIMEOUT_MS_KEY, "4000");
+        System.setProperty(RABBITMQ_RETRY_DELAY_MS_KEY, "2500");
         System.setProperty(EXCHANGE_RATE_API_URL_KEY, "https://rates.example.test/latest/BAM");
         System.setProperty(EXCHANGE_RATE_API_CONNECT_TIMEOUT_MS_KEY, "1000");
         System.setProperty(EXCHANGE_RATE_API_REQUEST_TIMEOUT_MS_KEY, "2000");
@@ -160,6 +169,8 @@ class EnrichmentConfigTest {
         assertEquals(7, config.getRabbitMqConsumerPrefetch());
         assertEquals(2, config.getRabbitMqConsumerCount());
         assertEquals(3000, config.getRabbitMqShutdownTimeoutMs());
+        assertEquals(4000, config.getRabbitMqPublisherConfirmTimeoutMs());
+        assertEquals(2500, config.getRabbitMqRetryDelayMs());
         assertEquals(URI.create("https://rates.example.test/latest/BAM"), config.getExchangeRateApiUrl());
         assertEquals(1000, config.getExchangeRateApiConnectTimeoutMs());
         assertEquals(2000, config.getExchangeRateApiRequestTimeoutMs());
@@ -340,6 +351,22 @@ class EnrichmentConfigTest {
     @ValueSource(strings = {"0", "-1", "not-a-number"})
     void invalidShutdownTimeoutsAreRejected(String shutdownTimeout) {
         System.setProperty(RABBITMQ_SHUTDOWN_TIMEOUT_MS_KEY, shutdownTimeout);
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "not-a-number"})
+    void invalidPublisherConfirmationTimeoutsAreRejected(String timeout) {
+        System.setProperty(RABBITMQ_PUBLISHER_CONFIRM_TIMEOUT_MS_KEY, timeout);
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "2147483648", "not-a-number"})
+    void invalidRetryDelaysAreRejected(String retryDelay) {
+        System.setProperty(RABBITMQ_RETRY_DELAY_MS_KEY, retryDelay);
 
         assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
     }

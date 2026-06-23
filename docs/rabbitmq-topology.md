@@ -1,6 +1,6 @@
 # RabbitMQ Topology
 
-This project uses RabbitMQ with the native Java AMQP 0-9-1 client. Parser-side publishing is implemented, and Enrichment now has the consumer transport foundation for validated invoices. Full workflow orchestration will be implemented in later steps.
+This project uses RabbitMQ with the native Java AMQP 0-9-1 client. Parser-side publishing is implemented, and Enrichment now has the consumer transport foundation for validated invoices plus publisher support for enriched, retry and failed events. Full workflow orchestration will be implemented in later steps.
 
 ## Infrastructure
 
@@ -25,6 +25,12 @@ Parser is currently the publisher for:
 - `invoices.validated`
 - `invoices.rejected`
 
+Enrichment publishes:
+
+- `invoices.enriched`
+- `invoices.retry`
+- `invoices.failed`
+
 ## Bindings
 
 | Queue | Binding routing key |
@@ -48,9 +54,13 @@ The Aggregator has its own queue, and processing services have their own queues.
 
 ## Retry Topology
 
-The `invoices.retry` routing key is routed to `q.enrichment.retry.delay`. That delay queue will later use a configurable message TTL. After the TTL expires, its dead-letter configuration routes the message back to `invoices.events` using `invoices.retry.ready`, and Enrichment consumes `q.enrichment.retry.ready`.
+The `invoices.retry` routing key is routed to `q.enrichment.retry.delay`, which is owned and declared by Enrichment. The delay queue uses configurable `x-message-ttl` from `rabbitmq.retry.delay.ms`, defaulting to 10 seconds. Its dead-letter configuration routes expired messages back to `invoices.events` using `invoices.retry.ready`, and a later Enrichment retry-ready consumer will consume `q.enrichment.retry.ready`.
 
-No delayed-message plugin is required. The exact TTL and dead-letter exchange configuration will be implemented later.
+No delayed-message plugin is required. The delayed message keeps its `RETRY` `InvoiceEvent` status and retry count; `invoices.retry.ready` means only that the broker delay has elapsed. `invoices.retry` is externally observable, while `invoices.retry.ready` is an Enrichment-internal transport signal.
+
+Expected exchange-rate API failures should use this delayed retry topology instead of an immediate RabbitMQ requeue loop.
+
+RabbitMQ treats queue arguments as part of queue identity. Changing `rabbitmq.retry.delay.ms` later changes the `x-message-ttl` argument, so an existing `q.enrichment.retry.delay` declaration may become incompatible. The service must fail clearly in that case; operators should manually delete the empty delay queue before restart or introduce a new queue name. Production shared queues are never deleted automatically.
 
 ## Reliability Decisions
 
@@ -61,6 +71,8 @@ Consuming services own and declare their durable queues and bindings. Consumers 
 Publisher confirms and mandatory returns solve different problems. Publisher confirms show whether the broker accepted the publish; mandatory returns show that a mandatory message could not be routed to any queue. The publisher checks both and does not retry automatically.
 
 Parser waits for broker confirmation before a later complete Parser workflow may send `ACCEPTED` back to Watcher.
+
+Enrichment waits for broker confirmation and checks mandatory returns before reporting publish success. `invoices.retry` should be routable after Enrichment publisher startup because the publisher declares the delay queue and binding. `invoices.enriched` and `invoices.failed` may be unroutable until Approval or Aggregator queues are provisioned; that is reported as a publication failure instead of weakening mandatory publishing.
 
 ## Enrichment Validated Consumer
 

@@ -48,6 +48,13 @@
 - Enrichment handler failures explicitly decide immediate requeue with `InvoiceEventHandlingException`.
 - Expected future exchange-rate API failures must use delayed retry topology instead of immediate requeue loops.
 - Enrichment business logic remains separate from the RabbitMQ transport foundation.
+- Enrichment publishing uses one long-lived RabbitMQ connection.
+- Each concurrent Enrichment publish call uses its own RabbitMQ channel.
+- Enrichment publishes persistent mandatory `InvoiceEvent` JSON messages and requires publisher confirms.
+- Enrichment delayed retry uses queue TTL on `q.enrichment.retry.delay` plus dead-letter routing to `invoices.retry.ready`.
+- Enrichment retry delay does not create one scheduled task per invoice.
+- Retry count is stored in `InvoiceEvent.retryCount` and duplicated into an AMQP `retry-count` header for routing diagnostics.
+- Application-level retry bounds will be enforced later by the Enrichment business handler.
 - Malformed XML and integrity failures remain in the Watcher inbox under the current Watcher retry behavior.
 - Parser TCP service will use port `5000`.
 - RMI registry will use port `1099`.

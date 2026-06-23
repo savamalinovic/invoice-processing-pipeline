@@ -18,6 +18,10 @@
 - Publishers must eventually use publisher confirms.
 - Never acknowledge upstream work before required RabbitMQ publication is confirmed.
 - Mandatory returns and publisher confirms must both be checked.
+- Expected retryable business failures must use delayed retry topology.
+- Do not implement immediate RabbitMQ requeue loops for persistent external-service failure.
+- Retry delay queues use TTL and dead-letter routing.
+- Shared production queues must never be deleted automatically when declaration arguments conflict.
 - RabbitMQ integration tests must use temporary exclusive resources and never delete shared project resources.
 - Prefetch must be finite and externally configurable.
 - Credentials must not be stored in source code or committed configuration.
