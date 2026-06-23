@@ -63,6 +63,20 @@
 - Retry count is stored in `InvoiceEvent.retryCount` and duplicated into an AMQP `retry-count` header for routing diagnostics.
 - Enrichment startup order is configuration, shared JSON codec, Redis rate cache, API client, cached provider, calculator, event factory, publisher, publisher startup, handler, validated consumer, retry-ready consumer.
 - Enrichment shutdown closes retry-ready consumer, validated consumer, publisher and Redis rate cache, then releases its keep-alive latch.
+- Approval trusts the Enrichment-produced `totalBam` and `rateSource`; it does not repeat exchange-rate lookup, call Redis, call external HTTP APIs or recalculate currency values.
+- Approval automatic-threshold decisions use `BigDecimal.compareTo`, not `BigDecimal.equals`, so numerically equal values with different scale are treated as equal.
+- The exact Approval threshold is included in automatic approval: `totalBam <= approval.auto.threshold.bam` publishes `APPROVED`, while larger totals publish `PENDING_APPROVAL`.
+- Approval uses one long-lived RabbitMQ publisher connection and one channel per publish call.
+- Approval publishes persistent mandatory `InvoiceEvent` JSON messages and requires publisher confirms.
+- Approval publisher declares only the shared exchange; downstream queues remain owned by downstream consumers.
+- Approval owns and declares durable `q.approval.enriched`, bound to `invoices.enriched`.
+- Approval acknowledges an enriched source delivery only after the required approved or pending-approval publication is confirmed and not returned by mandatory routing.
+- Approval creates a fresh message ID for every approved or pending-approval event and preserves the source retry count.
+- Approval permanently rejects malformed JSON, incompatible routing keys, incompatible statuses, missing message IDs, missing invoices, missing invoice IDs and permanent enriched data problems without requeue.
+- Approval outgoing publication failure requeues the enriched input delivery.
+- Approval delivery is at least once and duplicate approved or pending-approval events are possible if publication succeeded but source acknowledgment was lost.
+- Approval startup order is configuration, shared JSON codec, event factory, publisher, publisher startup, decision handler and enriched consumer.
+- Approval shutdown closes the enriched consumer, then the publisher, then releases its keep-alive latch.
 - Malformed XML and integrity failures remain in the Watcher inbox under the current Watcher retry behavior.
 - Parser TCP service will use port `5000`.
 - RMI registry will use port `1099`.

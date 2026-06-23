@@ -1,6 +1,6 @@
 # RabbitMQ Topology
 
-This project uses RabbitMQ with the native Java AMQP 0-9-1 client. Parser-side publishing is implemented, and Enrichment consumes validated and retry-ready invoices, publishes enriched/retry/failed events, and uses the delayed retry topology for exchange-rate unavailability.
+This project uses RabbitMQ with the native Java AMQP 0-9-1 client. Parser-side publishing is implemented, Enrichment consumes validated and retry-ready invoices, publishes enriched/retry/failed events, and uses the delayed retry topology for exchange-rate unavailability, and Approval consumes enriched invoices and publishes approved or pending-approval events.
 
 ## Infrastructure
 
@@ -30,6 +30,11 @@ Enrichment publishes:
 - `invoices.enriched`
 - `invoices.retry`
 - `invoices.failed`
+
+Approval publishes:
+
+- `invoices.approved`
+- `invoices.pending_approval`
 
 ## Bindings
 
@@ -74,6 +79,10 @@ Parser waits for broker confirmation before a later complete Parser workflow may
 
 Enrichment waits for broker confirmation and checks mandatory returns before reporting publish success. `invoices.retry` should be routable after Enrichment publisher startup because the publisher declares the delay queue and binding. `invoices.enriched` and `invoices.failed` may be unroutable until Approval or Aggregator queues are provisioned; that is reported as a publication failure instead of weakening mandatory publishing. Publication failure requeues the source delivery, which gives at-least-once delivery and can produce duplicate downstream events if the publish actually succeeded but source acknowledgment was lost.
 
+Approval waits for broker confirmation and checks mandatory returns before reporting publish success. It declares only the durable shared exchange for publishing and does not declare `q.approval-client.pending`, `q.aggregator.events` or any other downstream service-owned queue. `invoices.pending_approval` may be unroutable until Approval-client topology exists, and `invoices.approved` may be unroutable until Aggregator topology exists. Mandatory publishing proves at least one queue matched the routing key; it does not prove that every intended subscriber queue exists.
+
+Approval acknowledges an `invoices.enriched` source delivery only after the outgoing `invoices.approved` or `invoices.pending_approval` event is confirmed and not returned. Publisher failure after consuming the enriched delivery causes immediate source requeue, so Approval delivery is at least once and duplicate downstream Approval-created events are possible if publication succeeded but source acknowledgment was lost. Approved and pending-approval events receive fresh message IDs; the invoice ID remains the business correlation identifier.
+
 ## Enrichment Validated Consumer
 
 Enrichment owns and idempotently declares the durable `q.enrichment.validated` queue, then binds it to `invoices.events` with the `invoices.validated` routing key. The consumer uses manual acknowledgments and only acknowledges a delivery after the injected handler returns successfully.
@@ -87,6 +96,12 @@ The consumer uses one long-lived connection and one channel per configured consu
 Enrichment owns and idempotently declares the durable `q.enrichment.retry.ready` queue, then binds it to `invoices.events` with the `invoices.retry.ready` routing key. The JSON event status remains `RETRY`; `invoices.retry.ready` is a transport signal that the broker delay elapsed, not a separate `InvoiceStatus`.
 
 Retry-ready deliveries are accepted only when the routing key is `invoices.retry.ready`, status is `RETRY`, retry count is positive, message ID is nonblank, and invoice is present. The same enrichment handler processes validated and retry-ready deliveries.
+
+## Approval Enriched Consumer
+
+Approval owns and idempotently declares the durable `q.approval.enriched` queue, then binds it to `invoices.events` with the `invoices.enriched` routing key. The consumer uses manual acknowledgments, finite configurable prefetch and one channel per configured consumer registration.
+
+Enriched deliveries are accepted only when the routing key is `invoices.enriched`, status is `ENRICHED`, message ID is nonblank, invoice is present and invoice ID is nonblank. Malformed JSON and incompatible deliveries are rejected without requeue before handler invocation. Handler-declared permanent failures are rejected without requeue. Handler-declared temporary failures, including outgoing publication failure, are nacked with requeue.
 
 ## Connection Model
 

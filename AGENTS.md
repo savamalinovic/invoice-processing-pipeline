@@ -27,6 +27,7 @@
 - Prefetch must be finite and externally configurable.
 - Credentials must not be stored in source code or committed configuration.
 - Queue and exchange names must come from shared topology constants.
+- Service-owned queues are declared by their consumer service.
 - Each newly published MQ event must get a fresh message ID.
 - Retry-count semantics must be explicit when implementing retry flows.
 - Implement only explicitly requested MQ functionality in later steps.
@@ -45,6 +46,8 @@
 - Use parameterized logging, such as `logger.info("invoiceId={} event={}", invoiceId, event)`, instead of string concatenation.
 - Never log passwords, broker credentials, complete XML, full hash bytes or full invoice objects.
 - Use final-only `RoundingMode.HALF_UP` rounding for BAM totals.
+- Use `BigDecimal.compareTo` for monetary threshold decisions.
+- Do not use `BigDecimal.equals` for numeric monetary threshold decisions.
 - Include `invoiceId` or `filename` when available.
 - Log normal state transitions at INFO.
 - Log recoverable problems at WARN.
