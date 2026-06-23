@@ -17,7 +17,7 @@ RabbitMQ topology decisions are documented. Parser publishing is implemented, En
 | `enrichment-service` | Runnable enrichment workflow: consumes validated and retry-ready invoice events, calculates BAM totals using exchange rates, and publishes enriched, retry or failed events. |
 | `approval-service` | Runnable backend Approval workflow: consumes enriched invoices and publishes automatic approvals or pending-approval events. |
 | `approval-client` | JavaFX manual-approval client with a headless RabbitMQ backend for pending invoice decisions. |
-| `aggregator-service` | Runnable lifecycle aggregator: consumes RabbitMQ invoice events, applies the deterministic reducer, and persists Redis records and indexes; UDP multicast is not connected yet. |
+| `aggregator-service` | Runnable lifecycle aggregator: consumes RabbitMQ invoice events, applies the deterministic reducer, persists Redis records, indexes and approved-client summaries, and sends best-effort UDP multicast notifications for new approvals. |
 | `monitor-client` | Monitor client skeleton. |
 | `rest-api-service` | REST API service skeleton. |
 | `invoice-generator` | Invoice generator skeleton. |
@@ -111,12 +111,28 @@ Approval-client unit coverage runs in the normal build. When RabbitMQ integratio
 
 The Aggregator service owns durable queue `q.aggregator.events`, bound only to lifecycle routes `invoices.validated`, `invoices.rejected`, `invoices.enriched`, `invoices.retry`, `invoices.failed`, `invoices.pending_approval` and `invoices.approved`. It deliberately does not bind `invoices.retry.ready`, which is an Enrichment-internal transport route. The consumer uses one long-lived RabbitMQ connection, finite configurable prefetch, manual acknowledgments and up to `rabbitmq.consumer.count` consumer channels. Successful CREATED, UPDATED, DUPLICATE, STALE and NO_CHANGE repository outcomes are acknowledged; permanently invalid deliveries are rejected without requeue; temporary Redis or infrastructure failures are nacked with requeue.
 
-Aggregated invoice records are stored as UTF-8 JSON at `invoice:{id}` by default, processed event markers use `invoice:event:{messageId}`, and lifecycle indexes are Redis sorted sets named `invoices` and `invoices:status:{STATUS}`. The reducer applies deterministic lifecycle transitions, treats `APPROVED`, `REJECTED` and `FAILED` as terminal statuses, marks stale processed events for idempotency, and updates record JSON plus indexes atomically through Redis optimistic transactions. Events for the same invoice may be consumed concurrently across configured channels; Redis optimistic transactions and the reducer protect state integrity without relying on RabbitMQ ordering.
+Aggregated invoice records are stored as UTF-8 JSON at `invoice:{id}` by default, processed event markers use `invoice:event:{messageId}`, and lifecycle indexes are Redis sorted sets named `invoices` and `invoices:status:{STATUS}`. For newly approved invoices, Aggregator also maintains one Redis hash per client at `client:{jib}` with exactly these fields: `totalBAM`, `count`, `lastInvoiceId` and `lastUpdated`. `totalBAM` is stored with `BigDecimal.toPlainString()` and summary updates are atomic with the invoice record, event marker and indexes in the same Redis optimistic transaction. Only the first transition to `APPROVED` increments the client summary; duplicates, stale events, no-change events and `APPROVED` to `APPROVED` same-status updates do not change totals.
+
+The reducer applies deterministic lifecycle transitions, treats `APPROVED`, `REJECTED` and `FAILED` as terminal statuses, marks stale processed events for idempotency, and updates record JSON plus indexes atomically through Redis optimistic transactions. Events for the same invoice or same client may be consumed concurrently across configured channels; Redis optimistic transactions and exact message-id idempotency protect state integrity without relying on RabbitMQ ordering.
+
+After a new approval is committed to Redis, Aggregator sends a best-effort UDP multicast notification to `239.0.0.1:4446` by default. The shared JSON payload is:
+
+```json
+{"invoiceId":"INV-1","clientName":"Client Name","totalBAM":123.45,"status":"APPROVED","timestamp":"2026-06-23T10:15:30Z"}
+```
+
+UDP multicast has no delivery guarantee. Local serialization or send failures are logged and do not requeue the already-committed RabbitMQ event. Monitor client multicast receiving is not implemented yet.
 
 Optional Aggregator Redis integration tests are skipped during normal builds. Run them only when Redis is available:
 
 ```bash
 ./mvnw -pl aggregator-service -Dredis.integration.tests=true test
+```
+
+Optional Aggregator multicast integration tests are skipped during normal builds. Run them only when the local network stack supports multicast:
+
+```bash
+./mvnw -pl aggregator-service -Dmulticast.integration.tests=true test
 ```
 
 Watcher folder monitoring is implemented. It watches the configured inbox, also performs initial and periodic reconciliation scans, waits for XML files to become stable, sends each stable file through the Parser TCP client, and moves only matching `ACCEPTED` files to the configured processed folder.

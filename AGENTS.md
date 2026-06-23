@@ -42,8 +42,14 @@
 - Redis infrastructure failures must remain distinct from business outcomes.
 - Aggregator state changes must be idempotent by exact event message ID.
 - Aggregator Redis record and index changes must be updated atomically.
+- Approved client summaries must be updated atomically with invoice state.
+- Never use Redis floating-point increment commands for money.
 - Terminal invoice statuses must not regress to earlier lifecycle states.
 - REST-facing Redis access must use maintained indexes rather than `KEYS`.
+- Multicast notification occurs only after Redis commit.
+- UDP multicast is best effort and must not be described as reliable delivery.
+- Duplicate, stale and no-change events must not update client totals or emit notifications.
+- Multicast payload contracts shared with Monitor belong in `common`.
 - Use SLF4J, not `System.out`, `System.err` or `java.util.logging`, in production service code.
 - Logback is the runtime logging provider.
 - Each running service logs to console and its own rolling file.

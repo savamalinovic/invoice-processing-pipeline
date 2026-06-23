@@ -40,6 +40,7 @@ import org.unibl.etf.invoice.aggregator.processing.AggregationOutcome;
 import org.unibl.etf.invoice.aggregator.processing.AggregationResult;
 import org.unibl.etf.invoice.aggregator.processing.InvoiceEventReducer;
 import org.unibl.etf.invoice.common.aggregation.AggregatedInvoiceRecord;
+import org.unibl.etf.invoice.common.aggregation.ClientInvoiceSummary;
 import org.unibl.etf.invoice.common.aggregation.json.AggregatedInvoiceRecordJsonCodec;
 import org.unibl.etf.invoice.common.messaging.InvoiceEvent;
 import org.unibl.etf.invoice.common.messaging.InvoiceStatus;
@@ -54,16 +55,19 @@ class RedisAggregatedInvoiceRepositoryIntegrationTest {
     private static final List<String> OVERRIDDEN_KEYS = List.of(
             "redis.key.invoice.prefix",
             "redis.key.event.prefix",
+            "redis.key.client.prefix",
             "redis.index.all",
             "redis.index.status.prefix",
             "redis.transaction.max.retries");
 
     private final Set<String> trackedInvoiceIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Set<String> trackedMessageIds = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<String> trackedClientJibs = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Map<String, String> previousProperties = new java.util.HashMap<>();
 
     private String invoicePrefix;
     private String eventPrefix;
+    private String clientPrefix;
     private String allIndex;
     private String statusIndexPrefix;
     private AggregatorConfig config;
@@ -78,10 +82,12 @@ class RedisAggregatedInvoiceRepositoryIntegrationTest {
         String testId = UUID.randomUUID().toString();
         invoicePrefix = "invoice:test:" + testId + ":";
         eventPrefix = "invoice:event:test:" + testId + ":";
+        clientPrefix = "client:test:" + testId + ":";
         allIndex = "invoices:test:" + testId;
         statusIndexPrefix = "invoices:status:test:" + testId + ":";
         System.setProperty("redis.key.invoice.prefix", invoicePrefix);
         System.setProperty("redis.key.event.prefix", eventPrefix);
+        System.setProperty("redis.key.client.prefix", clientPrefix);
         System.setProperty("redis.index.all", allIndex);
         System.setProperty("redis.index.status.prefix", statusIndexPrefix);
         System.setProperty("redis.transaction.max.retries", "50");
@@ -176,6 +182,89 @@ class RedisAggregatedInvoiceRepositoryIntegrationTest {
     }
 
     @Test
+    void firstApprovedEventCreatesClientSummaryAndDuplicateDoesNotIncrement() throws Exception {
+        InvoiceEvent event = track(event("INV-" + UUID.randomUUID(), InvoiceStatus.APPROVED, "msg-approved",
+                "2026-06-22T12:10:00Z", "jib-123", new BigDecimal("123.4500")));
+
+        assertEquals(AggregationOutcome.CREATED, repository.apply(event).getOutcome());
+        assertEquals(AggregationOutcome.DUPLICATE, repository.apply(event).getOutcome());
+
+        ClientInvoiceSummary summary = repository.findClientSummaryByJib(" jib-123 ").orElseThrow();
+        assertEquals("jib-123", summary.getClientJib());
+        assertEquals(new BigDecimal("123.4500"), summary.getTotalBam());
+        assertEquals(1L, summary.getCount());
+        assertEquals(event.getInvoice().getId(), summary.getLastInvoiceId());
+        assertEquals("2026-06-22T12:30:00Z", summary.getLastUpdated());
+        try (Jedis jedis = cleanupPool.getResource()) {
+            assertEquals(Set.of("totalBAM", "count", "lastInvoiceId", "lastUpdated"),
+                    jedis.hkeys(clientPrefix + "jib-123"));
+        }
+    }
+
+    @Test
+    void nonApprovedAndRepeatedApprovedUpdatesDoNotCreateOrIncrementClientSummary() throws Exception {
+        String invoiceId = "INV-" + UUID.randomUUID();
+        repository.apply(track(event(invoiceId, InvoiceStatus.ENRICHED, "msg-enriched",
+                "2026-06-22T12:00:00Z", "jib-123", new BigDecimal("123.4500"))));
+        assertTrue(repository.findClientSummaryByJib("jib-123").isEmpty());
+
+        repository.apply(track(event(invoiceId, InvoiceStatus.APPROVED, "msg-approved",
+                "2026-06-22T12:10:00Z", "jib-123", new BigDecimal("123.4500"))));
+        repository.apply(track(event(invoiceId, InvoiceStatus.APPROVED, "msg-approved-2",
+                "2026-06-22T12:20:00Z", "jib-123", new BigDecimal("123.4500"))));
+
+        ClientInvoiceSummary summary = repository.findClientSummaryByJib("jib-123").orElseThrow();
+        assertEquals(new BigDecimal("123.4500"), summary.getTotalBam());
+        assertEquals(1L, summary.getCount());
+    }
+
+    @Test
+    void twoApprovedInvoicesForSameClientSumExactlyAndDifferentClientsAreIndependent() throws Exception {
+        repository.apply(track(event("INV-" + UUID.randomUUID(), InvoiceStatus.APPROVED, "msg-a",
+                "2026-06-22T12:10:00Z", "jib-same", new BigDecimal("0.1000"))));
+        repository.apply(track(event("INV-" + UUID.randomUUID(), InvoiceStatus.APPROVED, "msg-b",
+                "2026-06-22T12:11:00Z", "jib-same", new BigDecimal("0.2000"))));
+        repository.apply(track(event("INV-" + UUID.randomUUID(), InvoiceStatus.APPROVED, "msg-c",
+                "2026-06-22T12:12:00Z", "jib-other", new BigDecimal("5.00"))));
+
+        ClientInvoiceSummary same = repository.findClientSummaryByJib("jib-same").orElseThrow();
+        ClientInvoiceSummary other = repository.findClientSummaryByJib("jib-other").orElseThrow();
+
+        assertEquals(new BigDecimal("0.3000"), same.getTotalBam());
+        assertEquals(2L, same.getCount());
+        assertEquals(new BigDecimal("5.00"), other.getTotalBam());
+        assertEquals(1L, other.getCount());
+    }
+
+    @Test
+    void concurrentApprovedInvoicesForSameClientDoNotLoseTotals() throws Exception {
+        List<InvoiceEvent> approvals = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            approvals.add(track(event("INV-" + UUID.randomUUID(), InvoiceStatus.APPROVED, "msg-concurrent-" + i,
+                    "2026-06-22T12:1" + i + ":00Z", "jib-concurrent", new BigDecimal("1.25"))));
+        }
+        java.util.concurrent.atomic.AtomicInteger index = new java.util.concurrent.atomic.AtomicInteger();
+
+        runConcurrent(approvals.size(), index, current ->
+                repository.apply(approvals.get(current)).getOutcome());
+
+        ClientInvoiceSummary summary = repository.findClientSummaryByJib("jib-concurrent").orElseThrow();
+        assertEquals(new BigDecimal("10.00"), summary.getTotalBam());
+        assertEquals(8L, summary.getCount());
+    }
+
+    @Test
+    void malformedClientSummaryProducesRepositoryException() throws Exception {
+        String jib = trackClientJib("jib-corrupt");
+        try (Jedis jedis = cleanupPool.getResource()) {
+            jedis.hset(clientPrefix + jib, Map.of("totalBAM", "not-money", "count", "1",
+                    "lastInvoiceId", "INV-1", "lastUpdated", "2026-06-22T12:00:00Z"));
+        }
+
+        assertThrows(AggregatedInvoiceRepositoryException.class, () -> repository.findClientSummaryByJib(jib));
+    }
+
+    @Test
     void severalInvoiceIdsRemainIndependent() throws Exception {
         List<String> ids = List.of("INV-" + UUID.randomUUID(), "INV-" + UUID.randomUUID(), "INV-" + UUID.randomUUID());
 
@@ -239,12 +328,20 @@ class RedisAggregatedInvoiceRepositoryIntegrationTest {
     private InvoiceEvent track(InvoiceEvent event) {
         trackInvoiceId(event.getInvoice().getId());
         trackedMessageIds.add(event.getMessageId().trim());
+        if (event.getInvoice().getClient() != null && event.getInvoice().getClient().getJib() != null) {
+            trackClientJib(event.getInvoice().getClient().getJib());
+        }
         return event;
     }
 
     private String trackInvoiceId(String invoiceId) {
         trackedInvoiceIds.add(invoiceId.trim());
         return invoiceId;
+    }
+
+    private String trackClientJib(String clientJib) {
+        trackedClientJibs.add(clientJib.trim());
+        return clientJib;
     }
 
     private void cleanupExactKeys() {
@@ -255,6 +352,9 @@ class RedisAggregatedInvoiceRepositoryIntegrationTest {
             for (String messageId : new ArrayList<>(trackedMessageIds)) {
                 jedis.del(eventPrefix + messageId);
             }
+            for (String clientJib : new ArrayList<>(trackedClientJibs)) {
+                jedis.del(clientPrefix + clientJib);
+            }
             jedis.del(allIndex);
             for (InvoiceStatus status : InvoiceStatus.values()) {
                 jedis.del(statusIndexPrefix + status.name());
@@ -262,6 +362,7 @@ class RedisAggregatedInvoiceRepositoryIntegrationTest {
         }
         trackedInvoiceIds.clear();
         trackedMessageIds.clear();
+        trackedClientJibs.clear();
     }
 
     private static List<AggregationOutcome> runConcurrent(int count, Callable<AggregationOutcome> task)
@@ -338,20 +439,37 @@ class RedisAggregatedInvoiceRepositoryIntegrationTest {
                 messageId,
                 timestamp,
                 status,
-                invoice(invoiceId),
+                invoice(invoiceId, "jib-123", new BigDecimal("123.4500")),
                 List.of("checked"),
                 "processed",
                 status == InvoiceStatus.RETRY ? 1 : 0);
     }
 
-    private static Invoice invoice(String invoiceId) {
+    private static InvoiceEvent event(
+            String invoiceId,
+            InvoiceStatus status,
+            String messageId,
+            String timestamp,
+            String clientJib,
+            BigDecimal totalBam) {
+        return new InvoiceEvent(
+                messageId,
+                timestamp,
+                status,
+                invoice(invoiceId, clientJib, totalBam),
+                List.of("checked"),
+                "processed",
+                status == InvoiceStatus.RETRY ? 1 : 0);
+    }
+
+    private static Invoice invoice(String invoiceId, String clientJib, BigDecimal totalBam) {
         return new Invoice(
                 invoiceId,
-                new Client("Acme International", "jib-123", "billing@example.com"),
+                new Client("Acme International", clientJib, "billing@example.com"),
                 LocalDate.of(2026, 6, 22),
                 "EUR",
                 List.of(new InvoiceItem("Consulting service", new BigDecimal("2.500"), new BigDecimal("49.3800"))),
-                new BigDecimal("123.4500"),
+                totalBam,
                 RateSource.API);
     }
 

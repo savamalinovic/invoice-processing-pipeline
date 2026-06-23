@@ -2,6 +2,8 @@ package org.unibl.etf.invoice.aggregator.config;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.function.Function;
@@ -31,11 +33,18 @@ public class AggregatorConfig {
     private static final String REDIS_POOL_MIN_IDLE_KEY = "redis.pool.min.idle";
     private static final String REDIS_KEY_INVOICE_PREFIX_KEY = "redis.key.invoice.prefix";
     private static final String REDIS_KEY_EVENT_PREFIX_KEY = "redis.key.event.prefix";
+    private static final String REDIS_KEY_CLIENT_PREFIX_KEY = "redis.key.client.prefix";
     private static final String REDIS_INDEX_ALL_KEY = "redis.index.all";
     private static final String REDIS_INDEX_STATUS_PREFIX_KEY = "redis.index.status.prefix";
     private static final String REDIS_TRANSACTION_MAX_RETRIES_KEY = "redis.transaction.max.retries";
     private static final String REDIS_SHUTDOWN_TIMEOUT_MS_KEY = "redis.shutdown.timeout.ms";
     private static final String REDIS_PASSWORD_KEY = "redis.password";
+    private static final String MULTICAST_GROUP_KEY = "multicast.group";
+    private static final String MULTICAST_PORT_KEY = "multicast.port";
+    private static final String MULTICAST_TTL_KEY = "multicast.ttl";
+    private static final String MULTICAST_MAX_PACKET_BYTES_KEY = "multicast.max.packet.bytes";
+    private static final String MULTICAST_NETWORK_INTERFACE_KEY = "multicast.network.interface";
+    private static final int MAX_UDP_PAYLOAD_BYTES = 65507;
 
     private final String redisHost;
     private final int redisPort;
@@ -47,6 +56,7 @@ public class AggregatorConfig {
     private final int redisPoolMinIdle;
     private final String redisKeyInvoicePrefix;
     private final String redisKeyEventPrefix;
+    private final String redisKeyClientPrefix;
     private final String redisIndexAll;
     private final String redisIndexStatusPrefix;
     private final int redisTransactionMaxRetries;
@@ -62,6 +72,11 @@ public class AggregatorConfig {
     private final int rabbitMqConsumerCount;
     private final int rabbitMqShutdownTimeoutMs;
     private final Optional<String> rabbitMqPassword;
+    private final String multicastGroup;
+    private final int multicastPort;
+    private final int multicastTtl;
+    private final int multicastMaxPacketBytes;
+    private final Optional<String> multicastNetworkInterface;
 
     public AggregatorConfig() {
         this(System::getenv);
@@ -107,6 +122,9 @@ public class AggregatorConfig {
         this.redisKeyEventPrefix = requireNotBlank(
                 valueFor(properties, REDIS_KEY_EVENT_PREFIX_KEY),
                 REDIS_KEY_EVENT_PREFIX_KEY);
+        this.redisKeyClientPrefix = requireNotBlank(
+                valueFor(properties, REDIS_KEY_CLIENT_PREFIX_KEY),
+                REDIS_KEY_CLIENT_PREFIX_KEY);
         this.redisIndexAll = requireNotBlank(valueFor(properties, REDIS_INDEX_ALL_KEY), REDIS_INDEX_ALL_KEY);
         this.redisIndexStatusPrefix = requireNotBlank(
                 valueFor(properties, REDIS_INDEX_STATUS_PREFIX_KEY),
@@ -142,6 +160,15 @@ public class AggregatorConfig {
                 valueFor(properties, RABBITMQ_SHUTDOWN_TIMEOUT_MS_KEY),
                 RABBITMQ_SHUTDOWN_TIMEOUT_MS_KEY);
         this.rabbitMqPassword = loadRabbitMqPassword(environment);
+        this.multicastGroup = parseMulticastGroup(valueFor(properties, MULTICAST_GROUP_KEY));
+        this.multicastPort = parsePort(valueFor(properties, MULTICAST_PORT_KEY), MULTICAST_PORT_KEY);
+        this.multicastTtl = parseRangeInt(valueFor(properties, MULTICAST_TTL_KEY), MULTICAST_TTL_KEY, 0, 255);
+        this.multicastMaxPacketBytes = parseRangeInt(
+                valueFor(properties, MULTICAST_MAX_PACKET_BYTES_KEY),
+                MULTICAST_MAX_PACKET_BYTES_KEY,
+                1,
+                MAX_UDP_PAYLOAD_BYTES);
+        this.multicastNetworkInterface = optionalTrimmed(valueFor(properties, MULTICAST_NETWORK_INTERFACE_KEY));
     }
 
     public String getRedisHost() {
@@ -182,6 +209,10 @@ public class AggregatorConfig {
 
     public String getRedisKeyEventPrefix() {
         return redisKeyEventPrefix;
+    }
+
+    public String getRedisKeyClientPrefix() {
+        return redisKeyClientPrefix;
     }
 
     public String getRedisIndexAll() {
@@ -244,6 +275,26 @@ public class AggregatorConfig {
         return rabbitMqPassword;
     }
 
+    public String getMulticastGroup() {
+        return multicastGroup;
+    }
+
+    public int getMulticastPort() {
+        return multicastPort;
+    }
+
+    public int getMulticastTtl() {
+        return multicastTtl;
+    }
+
+    public int getMulticastMaxPacketBytes() {
+        return multicastMaxPacketBytes;
+    }
+
+    public Optional<String> getMulticastNetworkInterface() {
+        return multicastNetworkInterface;
+    }
+
     @Override
     public String toString() {
         return "AggregatorConfig{"
@@ -257,6 +308,7 @@ public class AggregatorConfig {
                 + ", redisPoolMinIdle=" + redisPoolMinIdle
                 + ", redisKeyInvoicePrefix='" + redisKeyInvoicePrefix + '\''
                 + ", redisKeyEventPrefix='" + redisKeyEventPrefix + '\''
+                + ", redisKeyClientPrefix='" + redisKeyClientPrefix + '\''
                 + ", redisIndexAll='" + redisIndexAll + '\''
                 + ", redisIndexStatusPrefix='" + redisIndexStatusPrefix + '\''
                 + ", redisTransactionMaxRetries=" + redisTransactionMaxRetries
@@ -272,6 +324,11 @@ public class AggregatorConfig {
                 + ", rabbitMqConsumerCount=" + rabbitMqConsumerCount
                 + ", rabbitMqShutdownTimeoutMs=" + rabbitMqShutdownTimeoutMs
                 + ", rabbitMqPasswordPresent=" + rabbitMqPassword.isPresent()
+                + ", multicastGroup='" + multicastGroup + '\''
+                + ", multicastPort=" + multicastPort
+                + ", multicastTtl=" + multicastTtl
+                + ", multicastMaxPacketBytes=" + multicastMaxPacketBytes
+                + ", multicastNetworkInterface=" + multicastNetworkInterface.orElse("")
                 + '}';
     }
 
@@ -328,6 +385,22 @@ public class AggregatorConfig {
         return parsed;
     }
 
+    private static String parseMulticastGroup(String value) {
+        String text = requireNotBlank(value, MULTICAST_GROUP_KEY);
+        if (!text.matches("\\d{1,3}(\\.\\d{1,3}){3}")) {
+            throw new IllegalArgumentException(MULTICAST_GROUP_KEY + " must be an IP address, not a hostname");
+        }
+        try {
+            InetAddress address = InetAddress.getByName(text);
+            if (!address.isMulticastAddress()) {
+                throw new IllegalArgumentException(MULTICAST_GROUP_KEY + " must be a multicast address");
+            }
+            return address.getHostAddress();
+        } catch (UnknownHostException e) {
+            throw new IllegalArgumentException(MULTICAST_GROUP_KEY + " must be a valid IP address", e);
+        }
+    }
+
     private static int parseInteger(String value, String key) {
         String text = requireNotBlank(value, key);
         try {
@@ -363,6 +436,14 @@ public class AggregatorConfig {
         }
 
         return Optional.empty();
+    }
+
+    private static Optional<String> optionalTrimmed(String value) {
+        if (value == null) {
+            return Optional.empty();
+        }
+        String trimmed = value.trim();
+        return trimmed.isBlank() ? Optional.empty() : Optional.of(trimmed);
     }
 
     private static String requireNotBlank(String value, String key) {

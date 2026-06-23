@@ -11,13 +11,19 @@ import org.slf4j.LoggerFactory;
 import org.unibl.etf.invoice.aggregator.config.AggregatorConfig;
 import org.unibl.etf.invoice.aggregator.messaging.AggregatorRoutingPolicy;
 import org.unibl.etf.invoice.aggregator.messaging.RabbitMqAggregatorEventConsumer;
+import org.unibl.etf.invoice.aggregator.notification.ApprovedInvoiceNotificationFactory;
+import org.unibl.etf.invoice.aggregator.notification.InvoiceNotificationSender;
+import org.unibl.etf.invoice.aggregator.notification.UdpMulticastInvoiceNotificationSender;
+import org.unibl.etf.invoice.aggregator.processing.AggregatorEventProcessor;
 import org.unibl.etf.invoice.aggregator.processing.InvoiceEventReducer;
+import org.unibl.etf.invoice.aggregator.processing.NotifyingAggregatorEventProcessor;
 import org.unibl.etf.invoice.aggregator.processing.RepositoryAggregatorEventProcessor;
 import org.unibl.etf.invoice.aggregator.repository.AggregatedInvoiceRepository;
 import org.unibl.etf.invoice.aggregator.repository.RedisAggregatedInvoiceRepository;
 import org.unibl.etf.invoice.common.aggregation.json.AggregatedInvoiceRecordJsonCodec;
 import org.unibl.etf.invoice.common.messaging.RabbitMqTopology;
 import org.unibl.etf.invoice.common.messaging.json.InvoiceEventJsonCodec;
+import org.unibl.etf.invoice.common.notification.json.ApprovedInvoiceNotificationJsonCodec;
 
 public final class AggregatorApplication {
     private static final Logger LOGGER = LoggerFactory.getLogger(AggregatorApplication.class);
@@ -75,35 +81,50 @@ public final class AggregatorApplication {
         InvoiceEventReducer reducer = new InvoiceEventReducer(Clock.systemUTC());
         AggregatedInvoiceRepository repository = new RedisAggregatedInvoiceRepository(config, recordJsonCodec, reducer);
         RepositoryAggregatorEventProcessor processor = new RepositoryAggregatorEventProcessor(repository);
+        ApprovedInvoiceNotificationJsonCodec notificationJsonCodec = new ApprovedInvoiceNotificationJsonCodec();
+        ApprovedInvoiceNotificationFactory notificationFactory =
+                new ApprovedInvoiceNotificationFactory(Clock.systemUTC());
+        InvoiceNotificationSender notificationSender =
+                new UdpMulticastInvoiceNotificationSender(config, notificationJsonCodec);
+        AggregatorEventProcessor notifyingProcessor = new NotifyingAggregatorEventProcessor(
+                processor,
+                notificationFactory,
+                notificationSender);
         InvoiceEventJsonCodec eventJsonCodec = new InvoiceEventJsonCodec();
         AggregatorRoutingPolicy routingPolicy = new AggregatorRoutingPolicy();
         RabbitMqAggregatorEventConsumer consumer = new RabbitMqAggregatorEventConsumer(
                 config,
                 eventJsonCodec,
                 routingPolicy,
-                processor);
-        return new AggregatorServiceRuntime(consumer, repository, keepAlive);
+                notifyingProcessor);
+        return new AggregatorServiceRuntime(consumer, notificationSender, repository, keepAlive);
     }
 
     static final class AggregatorServiceRuntime implements AutoCloseable {
         private final RabbitMqAggregatorEventConsumer consumer;
+        private final InvoiceNotificationSender notificationSender;
         private final AggregatedInvoiceRepository repository;
         private final CountDownLatch keepAlive;
         private final AtomicBoolean closed = new AtomicBoolean(false);
 
+        private boolean notificationSenderStarted;
         private boolean consumerStarted;
 
         AggregatorServiceRuntime(
                 RabbitMqAggregatorEventConsumer consumer,
+                InvoiceNotificationSender notificationSender,
                 AggregatedInvoiceRepository repository,
                 CountDownLatch keepAlive) {
             this.consumer = Objects.requireNonNull(consumer, "consumer must not be null");
+            this.notificationSender = Objects.requireNonNull(notificationSender, "notificationSender must not be null");
             this.repository = Objects.requireNonNull(repository, "repository must not be null");
             this.keepAlive = Objects.requireNonNull(keepAlive, "keepAlive must not be null");
         }
 
         void start() throws Exception {
             try {
+                notificationSender.start();
+                notificationSenderStarted = true;
                 consumer.start();
                 consumerStarted = true;
                 LOGGER.info("Aggregator service startup completed");
@@ -122,6 +143,9 @@ public final class AggregatorApplication {
             LOGGER.info("Aggregator service shutdown beginning");
             if (consumerStarted) {
                 closeResource("RabbitMQ aggregator consumer", consumer);
+            }
+            if (notificationSenderStarted) {
+                closeResource("UDP notification sender", notificationSender);
             }
             closeResource("Redis aggregation repository", repository);
             keepAlive.countDown();

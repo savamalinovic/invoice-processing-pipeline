@@ -1,9 +1,11 @@
 package org.unibl.etf.invoice.aggregator.repository;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -25,14 +27,21 @@ import org.unibl.etf.invoice.aggregator.processing.AggregationResult;
 import org.unibl.etf.invoice.aggregator.processing.InvoiceAggregationException;
 import org.unibl.etf.invoice.aggregator.processing.InvoiceEventReducer;
 import org.unibl.etf.invoice.common.aggregation.AggregatedInvoiceRecord;
+import org.unibl.etf.invoice.common.aggregation.ClientInvoiceSummary;
 import org.unibl.etf.invoice.common.aggregation.json.AggregatedInvoiceRecordJsonCodec;
 import org.unibl.etf.invoice.common.aggregation.json.AggregatedInvoiceRecordJsonException;
 import org.unibl.etf.invoice.common.messaging.InvoiceEvent;
 import org.unibl.etf.invoice.common.messaging.InvoiceStatus;
+import org.unibl.etf.invoice.common.model.Client;
+import org.unibl.etf.invoice.common.model.Invoice;
 
 public class RedisAggregatedInvoiceRepository implements AggregatedInvoiceRepository {
     private static final Logger LOGGER = LoggerFactory.getLogger(RedisAggregatedInvoiceRepository.class);
     private static final String PROCESSED_EVENT_VALUE = "1";
+    private static final String CLIENT_FIELD_TOTAL_BAM = "totalBAM";
+    private static final String CLIENT_FIELD_COUNT = "count";
+    private static final String CLIENT_FIELD_LAST_INVOICE_ID = "lastInvoiceId";
+    private static final String CLIENT_FIELD_LAST_UPDATED = "lastUpdated";
 
     private final String redisHost;
     private final int redisPort;
@@ -42,6 +51,7 @@ public class RedisAggregatedInvoiceRepository implements AggregatedInvoiceReposi
     private final int redisPoolMinIdle;
     private final String invoiceKeyPrefix;
     private final String eventKeyPrefix;
+    private final String clientKeyPrefix;
     private final String allIndexName;
     private final String statusIndexPrefix;
     private final int transactionMaxRetries;
@@ -73,6 +83,7 @@ public class RedisAggregatedInvoiceRepository implements AggregatedInvoiceReposi
         requirePositive(config.getRedisSocketTimeoutMs(), "redisSocketTimeoutMs");
         this.invoiceKeyPrefix = requireNotBlank(config.getRedisKeyInvoicePrefix(), "invoiceKeyPrefix");
         this.eventKeyPrefix = requireNotBlank(config.getRedisKeyEventPrefix(), "eventKeyPrefix");
+        this.clientKeyPrefix = requireNotBlank(config.getRedisKeyClientPrefix(), "clientKeyPrefix");
         this.allIndexName = requireNotBlank(config.getRedisIndexAll(), "allIndexName");
         this.statusIndexPrefix = requireNotBlank(config.getRedisIndexStatusPrefix(), "statusIndexPrefix");
         this.transactionMaxRetries = requireRange(config.getRedisTransactionMaxRetries(), "transactionMaxRetries", 1, 1000);
@@ -116,7 +127,7 @@ public class RedisAggregatedInvoiceRepository implements AggregatedInvoiceReposi
                     keys.messageId(),
                     attempt);
             try (Jedis jedis = jedisPool.getResource()) {
-                jedis.watch(keys.recordKey(), keys.eventMarkerKey());
+                watchKeys(jedis, keys);
                 if (jedis.exists(keys.eventMarkerKey())) {
                     jedis.unwatch();
                     LOGGER.info("Duplicate aggregation event ignored invoiceId={} messageId={}",
@@ -127,11 +138,14 @@ public class RedisAggregatedInvoiceRepository implements AggregatedInvoiceReposi
 
                 AggregatedInvoiceRecord current = readCurrentRecord(jedis, keys);
                 AggregationResult result = reduce(current, event, keys);
+                ClientSummaryUpdate clientSummaryUpdate = clientSummaryUpdate(jedis, keys, result);
                 Transaction transaction = jedis.multi();
                 enqueueTransaction(transaction, keys, result);
+                enqueueClientSummary(transaction, clientSummaryUpdate);
                 List<Object> committed = transaction.exec();
                 if (committed != null) {
                     logCommittedResult(keys, result);
+                    logClientSummaryUpdate(keys, clientSummaryUpdate);
                     return result;
                 }
 
@@ -178,6 +192,32 @@ public class RedisAggregatedInvoiceRepository implements AggregatedInvoiceReposi
     }
 
     @Override
+    public Optional<ClientInvoiceSummary> findClientSummaryByJib(String jib)
+            throws AggregatedInvoiceRepositoryException {
+        String normalizedJib = normalizeRequired(jib, "jib");
+        ensureOpen("findClientSummaryByJib", normalizedJib);
+        String clientSummaryKey = clientKey(normalizedJib);
+
+        try (Jedis jedis = jedisPool.getResource()) {
+            ClientSummaryValue value = readClientSummary(jedis, clientSummaryKey);
+            if (value == null) {
+                return Optional.empty();
+            }
+            return Optional.of(new ClientInvoiceSummary(
+                    normalizedJib,
+                    value.totalBam(),
+                    value.count(),
+                    value.lastInvoiceId(),
+                    value.lastUpdated()));
+        } catch (JedisException e) {
+            LOGGER.error("Redis infrastructure failure operation=findClientSummaryByJib", e);
+            throw new AggregatedInvoiceRepositoryException(
+                    "Redis aggregation operation failed operation=findClientSummaryByJib",
+                    e);
+        }
+    }
+
+    @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) {
             return;
@@ -198,6 +238,7 @@ public class RedisAggregatedInvoiceRepository implements AggregatedInvoiceReposi
                 + ", redisPoolMinIdle=" + redisPoolMinIdle
                 + ", invoiceKeyPrefix='" + invoiceKeyPrefix + '\''
                 + ", eventKeyPrefix='" + eventKeyPrefix + '\''
+                + ", clientKeyPrefix='" + clientKeyPrefix + '\''
                 + ", allIndexName='" + allIndexName + '\''
                 + ", statusIndexPrefix='" + statusIndexPrefix + '\''
                 + ", transactionMaxRetries=" + transactionMaxRetries
@@ -213,6 +254,15 @@ public class RedisAggregatedInvoiceRepository implements AggregatedInvoiceReposi
             return null;
         }
         return deserialize(json, keys.invoiceId());
+    }
+
+    private void watchKeys(Jedis jedis, EventKeys keys) {
+        Optional<String> clientSummaryKey = keys.clientSummaryKey();
+        if (clientSummaryKey.isPresent()) {
+            jedis.watch(keys.recordKey(), keys.eventMarkerKey(), clientSummaryKey.get());
+        } else {
+            jedis.watch(keys.recordKey(), keys.eventMarkerKey());
+        }
     }
 
     private AggregationResult reduce(
@@ -255,6 +305,100 @@ public class RedisAggregatedInvoiceRepository implements AggregatedInvoiceReposi
                     (long) score);
         }
         transaction.set(keys.eventMarkerKey(), PROCESSED_EVENT_VALUE);
+    }
+
+    private ClientSummaryUpdate clientSummaryUpdate(
+            Jedis jedis,
+            EventKeys keys,
+            AggregationResult result) throws AggregatedInvoiceRepositoryException {
+        if (!shouldUpdateClientSummary(result)) {
+            return null;
+        }
+        String clientSummaryKey = keys.clientSummaryKey()
+                .orElseThrow(() -> new AggregatedInvoiceRepositoryException(
+                        "Approved aggregation result missing client summary key invoiceId=" + keys.invoiceId()));
+        AggregatedInvoiceRecord current = result.getCurrentRecord();
+        Invoice invoice = current.getInvoice();
+        Client client = invoice.getClient();
+        normalizeRequired(client.getJib(), "clientJib");
+        ClientSummaryValue previous = readClientSummary(jedis, clientSummaryKey);
+        if (previous == null) {
+            previous = new ClientSummaryValue(BigDecimal.ZERO, 0L, null, null);
+        }
+
+        BigDecimal newTotal = previous.totalBam().add(invoice.getTotalBam());
+        long newCount;
+        try {
+            newCount = Math.addExact(previous.count(), 1L);
+        } catch (ArithmeticException e) {
+            throw new AggregatedInvoiceRepositoryException(
+                    "Client invoice summary count overflow invoiceId=" + keys.invoiceId(),
+                    e);
+        }
+        LOGGER.debug(
+                "Redis client summary update calculated invoiceId={} previousTotalBAM={} newTotalBAM={} previousCount={} newCount={}",
+                keys.invoiceId(),
+                previous.totalBam().toPlainString(),
+                newTotal.toPlainString(),
+                previous.count(),
+                newCount);
+        return new ClientSummaryUpdate(
+                clientSummaryKey,
+                new ClientSummaryValue(newTotal, newCount, current.getInvoiceId(), current.getUpdatedAt()));
+    }
+
+    private void enqueueClientSummary(Transaction transaction, ClientSummaryUpdate update) {
+        if (update == null) {
+            return;
+        }
+        ClientSummaryValue value = update.value();
+        transaction.hset(update.key(), Map.of(
+                CLIENT_FIELD_TOTAL_BAM, value.totalBam().toPlainString(),
+                CLIENT_FIELD_COUNT, Long.toString(value.count()),
+                CLIENT_FIELD_LAST_INVOICE_ID, value.lastInvoiceId(),
+                CLIENT_FIELD_LAST_UPDATED, value.lastUpdated()));
+    }
+
+    private ClientSummaryValue readClientSummary(Jedis jedis, String clientSummaryKey)
+            throws AggregatedInvoiceRepositoryException {
+        Map<String, String> fields = jedis.hgetAll(clientSummaryKey);
+        if (fields == null || fields.isEmpty()) {
+            return null;
+        }
+        if (fields.size() != 4
+                || !fields.containsKey(CLIENT_FIELD_TOTAL_BAM)
+                || !fields.containsKey(CLIENT_FIELD_COUNT)
+                || !fields.containsKey(CLIENT_FIELD_LAST_INVOICE_ID)
+                || !fields.containsKey(CLIENT_FIELD_LAST_UPDATED)) {
+            LOGGER.error("Corrupt client summary in Redis reason=incomplete-or-extra-fields");
+            throw new AggregatedInvoiceRepositoryException("Corrupt client summary hash");
+        }
+        try {
+            BigDecimal totalBam = new BigDecimal(fields.get(CLIENT_FIELD_TOTAL_BAM));
+            if (totalBam.compareTo(BigDecimal.ZERO) < 0) {
+                throw new NumberFormatException("negative totalBAM");
+            }
+            long count = Long.parseLong(fields.get(CLIENT_FIELD_COUNT));
+            if (count < 0) {
+                throw new NumberFormatException("negative count");
+            }
+            String lastInvoiceId = normalizeRequired(fields.get(CLIENT_FIELD_LAST_INVOICE_ID), "lastInvoiceId");
+            String lastUpdated = normalizeRequired(fields.get(CLIENT_FIELD_LAST_UPDATED), "lastUpdated");
+            return new ClientSummaryValue(totalBam, count, lastInvoiceId, lastUpdated);
+        } catch (NumberFormatException e) {
+            LOGGER.error("Corrupt client summary in Redis reason=malformed-number", e);
+            throw new AggregatedInvoiceRepositoryException("Corrupt client summary hash", e);
+        }
+    }
+
+    private void logClientSummaryUpdate(EventKeys keys, ClientSummaryUpdate update) {
+        if (update == null) {
+            return;
+        }
+        LOGGER.info("Redis approved client summary updated invoiceId={} totalBAM={} count={}",
+                keys.invoiceId(),
+                update.value().totalBam().toPlainString(),
+                update.value().count());
     }
 
     private void logCommittedResult(EventKeys keys, AggregationResult result) {
@@ -315,7 +459,31 @@ public class RedisAggregatedInvoiceRepository implements AggregatedInvoiceReposi
             throw new AggregatedInvoiceRepositoryException("event invoice must not be null");
         }
         String invoiceId = normalizeRequired(event.getInvoice().getId(), "invoiceId");
-        return new EventKeys(messageId, invoiceId, invoiceKey(invoiceId), eventMarkerKey(messageId));
+        Optional<String> clientSummaryKey = clientSummaryKeyForApproved(event, invoiceId);
+        return new EventKeys(messageId, invoiceId, invoiceKey(invoiceId), eventMarkerKey(messageId), clientSummaryKey);
+    }
+
+    private Optional<String> clientSummaryKeyForApproved(InvoiceEvent event, String invoiceId)
+            throws AggregatedInvoiceRepositoryException {
+        if (event.getStatus() != InvoiceStatus.APPROVED) {
+            return Optional.empty();
+        }
+        Invoice invoice = event.getInvoice();
+        Client client = invoice.getClient();
+        if (client == null) {
+            throw new AggregatedInvoiceRepositoryException(
+                    "Approved event client must not be null invoiceId=" + invoiceId,
+                    false);
+        }
+        normalizeRequired(client.getName(), "clientName");
+        String clientJib = normalizeRequired(client.getJib(), "clientJib");
+        BigDecimal totalBam = invoice.getTotalBam();
+        if (totalBam == null || totalBam.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new AggregatedInvoiceRepositoryException(
+                    "Approved event totalBAM must be positive invoiceId=" + invoiceId,
+                    false);
+        }
+        return Optional.of(clientKey(clientJib));
     }
 
     private String invoiceKey(String invoiceId) {
@@ -324,6 +492,10 @@ public class RedisAggregatedInvoiceRepository implements AggregatedInvoiceReposi
 
     private String eventMarkerKey(String messageId) {
         return eventKeyPrefix + messageId;
+    }
+
+    private String clientKey(String clientJib) {
+        return clientKeyPrefix + clientJib;
     }
 
     private String statusIndex(InvoiceStatus status) {
@@ -428,6 +600,36 @@ public class RedisAggregatedInvoiceRepository implements AggregatedInvoiceReposi
         return value;
     }
 
-    private record EventKeys(String messageId, String invoiceId, String recordKey, String eventMarkerKey) {
+    private static boolean shouldUpdateClientSummary(AggregationResult result) {
+        AggregatedInvoiceRecord current = result.getCurrentRecord();
+        if (current == null || current.getStatus() != InvoiceStatus.APPROVED) {
+            return false;
+        }
+        return switch (result.getOutcome()) {
+            case CREATED -> true;
+            case UPDATED -> {
+                AggregatedInvoiceRecord previous = result.getPreviousRecord();
+                yield previous == null || previous.getStatus() != InvoiceStatus.APPROVED;
+            }
+            case DUPLICATE, STALE, NO_CHANGE -> false;
+        };
+    }
+
+    private record ClientSummaryValue(
+            BigDecimal totalBam,
+            long count,
+            String lastInvoiceId,
+            String lastUpdated) {
+    }
+
+    private record ClientSummaryUpdate(String key, ClientSummaryValue value) {
+    }
+
+    private record EventKeys(
+            String messageId,
+            String invoiceId,
+            String recordKey,
+            String eventMarkerKey,
+            Optional<String> clientSummaryKey) {
     }
 }

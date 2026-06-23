@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.unibl.etf.invoice.aggregator.repository.AggregatedInvoiceRepository;
 import org.unibl.etf.invoice.aggregator.repository.AggregatedInvoiceRepositoryException;
 import org.unibl.etf.invoice.common.aggregation.AggregatedInvoiceRecord;
+import org.unibl.etf.invoice.common.aggregation.ClientInvoiceSummary;
 import org.unibl.etf.invoice.common.messaging.InvoiceEvent;
 
 class RepositoryAggregatorEventProcessorTest {
@@ -77,6 +78,11 @@ class RepositoryAggregatorEventProcessorTest {
 
         @Override
         public Optional<AggregatedInvoiceRecord> findById(String invoiceId) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<ClientInvoiceSummary> findClientSummaryByJib(String jib) {
             return Optional.empty();
         }
 

@@ -106,6 +106,11 @@
 - Aggregator treats `APPROVED`, `REJECTED` and `FAILED` as terminal statuses and rejects regressions as STALE rather than throwing runtime exceptions.
 - Aggregator same-status events update only when the incoming event timestamp is strictly newer and material state changes; identical material state is NO_CHANGE and older material changes are STALE.
 - Aggregator Redis updates use optimistic WATCH/MULTI/EXEC transactions over the invoice record and exact event marker key so record JSON, event marker, all-invoice index and status indexes commit atomically.
+- Aggregator approved client summaries are Redis hashes at `client:{jib}` with exact fields `totalBAM`, `count`, `lastInvoiceId` and `lastUpdated`.
+- Aggregator stores approved client summary totals with `BigDecimal.toPlainString()` and never uses Redis floating-point increment commands for money.
+- Aggregator includes the exact client summary hash key in the Redis WATCH set for incoming approved events and updates the hash inside the same MULTI/EXEC transaction as invoice state and indexes.
+- Aggregator increments approved client summary totals only for newly committed transitions to `APPROVED`; duplicates, stale events, no-change events and repeated approved updates do not increment totals or counts.
+- Aggregator message-id idempotency prevents one approved event from being counted twice, while Redis WATCH conflicts retry the complete read/reduce/summary-calculation process for concurrent approvals of the same client.
 - Aggregator marks processed stale events so repeated stale redeliveries become duplicate checks rather than repeated reductions.
 - Aggregator idempotency is by event `messageId`, converting at-least-once input into idempotent state updates for the same event, but no exactly-once distributed guarantee is claimed.
 - Aggregator owns durable queue `q.aggregator.events`, bound exactly to `invoices.validated`, `invoices.rejected`, `invoices.enriched`, `invoices.retry`, `invoices.failed`, `invoices.pending_approval` and `invoices.approved`.
@@ -115,6 +120,11 @@
 - Aggregator acknowledges CREATED, UPDATED, DUPLICATE, STALE and NO_CHANGE repository outcomes because they were deliberately processed or already processed.
 - Aggregator nacks temporary Redis or infrastructure processing failures with requeue, while permanent invalid incoming event data is rejected without requeue.
 - Aggregator finite consumer concurrency improves throughput, and Redis optimistic transactions remain the source of truth for state integrity when same-invoice events are delivered concurrently.
+- Aggregator sends approved UDP multicast notifications only after Redis invoice state and the approved client summary have committed.
+- Aggregator UDP multicast notifications are best effort; serialization or local send failure is logged and does not roll back Redis or requeue the RabbitMQ delivery.
+- Aggregator sends notifications only for new `APPROVED` transitions and never for duplicate, stale, no-change, non-approved or repeated approved events.
+- Aggregator startup order is configuration, shared codecs, reducer, Redis repository, repository processor, notification codec, notification factory, UDP sender startup, notifying processor, routing policy and RabbitMQ consumer startup. Shutdown closes the RabbitMQ consumer, UDP sender and Redis repository in that order.
+- UDP multicast currently targets group `239.0.0.1` and port `4446`; no reliable delivery guarantee is claimed.
 - Malformed XML and integrity failures remain in the Watcher inbox under the current Watcher retry behavior.
 - Parser TCP service will use port `5000`.
 - RMI registry will use port `1099`.
