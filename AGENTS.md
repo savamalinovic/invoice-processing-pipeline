@@ -19,6 +19,7 @@
 - Never acknowledge upstream work before required RabbitMQ publication is confirmed.
 - Mandatory returns and publisher confirms must both be checked.
 - Expected retryable business failures must use delayed retry topology.
+- RabbitMQ publisher failure after consuming upstream work must requeue the source delivery.
 - Do not implement immediate RabbitMQ requeue loops for persistent external-service failure.
 - Retry delay queues use TTL and dead-letter routing.
 - Shared production queues must never be deleted automatically when declaration arguments conflict.
@@ -26,6 +27,8 @@
 - Prefetch must be finite and externally configurable.
 - Credentials must not be stored in source code or committed configuration.
 - Queue and exchange names must come from shared topology constants.
+- Each newly published MQ event must get a fresh message ID.
+- Retry-count semantics must be explicit when implementing retry flows.
 - Implement only explicitly requested MQ functionality in later steps.
 - Use Jedis for Redis access.
 - Use bounded long-lived Redis connection pools rather than creating a pool per request.
@@ -41,6 +44,7 @@
 - Each running service logs to console and its own rolling file.
 - Use parameterized logging, such as `logger.info("invoiceId={} event={}", invoiceId, event)`, instead of string concatenation.
 - Never log passwords, broker credentials, complete XML, full hash bytes or full invoice objects.
+- Use final-only `RoundingMode.HALF_UP` rounding for BAM totals.
 - Include `invoiceId` or `filename` when available.
 - Log normal state transitions at INFO.
 - Log recoverable problems at WARN.

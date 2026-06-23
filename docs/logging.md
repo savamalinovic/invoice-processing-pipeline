@@ -42,7 +42,7 @@ Parser processing uses these event names for major state transitions:
 - `PROCESSING_COMPLETED`
 - `COMPENSATING_CLEANUP`
 
-Enrichment consumer transport logs startup, topology declaration, consumer registration, successful handling and acknowledgment, malformed or incompatible deliveries, handler requeue decisions, and shutdown cleanup. Logs include `messageId`, `invoiceId`, `routingKey` or `consumerTag` when available, without logging complete JSON or full invoice objects.
+Enrichment logs startup, topology declaration, consumer registration, enrichment processing start, original total calculation, rate source selection, final BAM total calculation, confirmed `ENRICHED`/`RETRY`/`FAILED` publication, successful acknowledgment, malformed or incompatible deliveries, handler requeue decisions, stale retry-field cleanup, maximum retry exhaustion, and shutdown cleanup. Logs include `messageId`, `invoiceId`, `routingKey`, `status`, `retryCount` or `consumerTag` when available, without logging complete JSON or full invoice objects.
 
 Use parameterized logging instead of string concatenation:
 

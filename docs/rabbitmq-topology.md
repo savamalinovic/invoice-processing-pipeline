@@ -1,6 +1,6 @@
 # RabbitMQ Topology
 
-This project uses RabbitMQ with the native Java AMQP 0-9-1 client. Parser-side publishing is implemented, and Enrichment now has the consumer transport foundation for validated invoices plus publisher support for enriched, retry and failed events. Full workflow orchestration will be implemented in later steps.
+This project uses RabbitMQ with the native Java AMQP 0-9-1 client. Parser-side publishing is implemented, and Enrichment consumes validated and retry-ready invoices, publishes enriched/retry/failed events, and uses the delayed retry topology for exchange-rate unavailability.
 
 ## Infrastructure
 
@@ -54,11 +54,11 @@ The Aggregator has its own queue, and processing services have their own queues.
 
 ## Retry Topology
 
-The `invoices.retry` routing key is routed to `q.enrichment.retry.delay`, which is owned and declared by Enrichment. The delay queue uses configurable `x-message-ttl` from `rabbitmq.retry.delay.ms`, defaulting to 10 seconds. Its dead-letter configuration routes expired messages back to `invoices.events` using `invoices.retry.ready`, and a later Enrichment retry-ready consumer will consume `q.enrichment.retry.ready`.
+The `invoices.retry` routing key is routed to `q.enrichment.retry.delay`, which is owned and declared by Enrichment. The delay queue uses configurable `x-message-ttl` from `rabbitmq.retry.delay.ms`, defaulting to 10 seconds. Its dead-letter configuration routes expired messages back to `invoices.events` using `invoices.retry.ready`, and the Enrichment retry-ready consumer consumes `q.enrichment.retry.ready`.
 
 No delayed-message plugin is required. The delayed message keeps its `RETRY` `InvoiceEvent` status and retry count; `invoices.retry.ready` means only that the broker delay has elapsed. `invoices.retry` is externally observable, while `invoices.retry.ready` is an Enrichment-internal transport signal.
 
-Expected exchange-rate API failures should use this delayed retry topology instead of an immediate RabbitMQ requeue loop.
+Expected exchange-rate API failures use this delayed retry topology instead of an immediate RabbitMQ requeue loop. The original source delivery is acknowledged only after the retry or failed event is confirmed and routable, so responsibility has moved to the next durable queue.
 
 RabbitMQ treats queue arguments as part of queue identity. Changing `rabbitmq.retry.delay.ms` later changes the `x-message-ttl` argument, so an existing `q.enrichment.retry.delay` declaration may become incompatible. The service must fail clearly in that case; operators should manually delete the empty delay queue before restart or introduce a new queue name. Production shared queues are never deleted automatically.
 
@@ -72,15 +72,21 @@ Publisher confirms and mandatory returns solve different problems. Publisher con
 
 Parser waits for broker confirmation before a later complete Parser workflow may send `ACCEPTED` back to Watcher.
 
-Enrichment waits for broker confirmation and checks mandatory returns before reporting publish success. `invoices.retry` should be routable after Enrichment publisher startup because the publisher declares the delay queue and binding. `invoices.enriched` and `invoices.failed` may be unroutable until Approval or Aggregator queues are provisioned; that is reported as a publication failure instead of weakening mandatory publishing.
+Enrichment waits for broker confirmation and checks mandatory returns before reporting publish success. `invoices.retry` should be routable after Enrichment publisher startup because the publisher declares the delay queue and binding. `invoices.enriched` and `invoices.failed` may be unroutable until Approval or Aggregator queues are provisioned; that is reported as a publication failure instead of weakening mandatory publishing. Publication failure requeues the source delivery, which gives at-least-once delivery and can produce duplicate downstream events if the publish actually succeeded but source acknowledgment was lost.
 
 ## Enrichment Validated Consumer
 
 Enrichment owns and idempotently declares the durable `q.enrichment.validated` queue, then binds it to `invoices.events` with the `invoices.validated` routing key. The consumer uses manual acknowledgments and only acknowledges a delivery after the injected handler returns successfully.
 
-Malformed JSON, incompatible routing keys, wrong event statuses, missing invoices and missing message IDs are rejected without requeue because immediate redelivery would repeat the same failure. Handler-declared permanent failures are also rejected without requeue. Handler-declared temporary failures can use immediate requeue, but expected future rate-API failures must use the delayed retry topology instead of repeated immediate redelivery.
+Malformed JSON, incompatible routing keys, wrong event statuses, missing invoices and missing message IDs are rejected without requeue because immediate redelivery would repeat the same failure. Handler-declared permanent failures are also rejected without requeue. Expected rate-API failures publish `RETRY` or `FAILED`; handler-declared publication or unexpected infrastructure failures use immediate requeue.
 
 The consumer uses one long-lived connection and one channel per configured consumer registration. Each channel has finite configurable prefetch, so maximum in-flight work is approximately `consumer count * prefetch`, depending on broker scheduling.
+
+## Enrichment Retry-Ready Consumer
+
+Enrichment owns and idempotently declares the durable `q.enrichment.retry.ready` queue, then binds it to `invoices.events` with the `invoices.retry.ready` routing key. The JSON event status remains `RETRY`; `invoices.retry.ready` is a transport signal that the broker delay elapsed, not a separate `InvoiceStatus`.
+
+Retry-ready deliveries are accepted only when the routing key is `invoices.retry.ready`, status is `RETRY`, retry count is positive, message ID is nonblank, and invoice is present. The same enrichment handler processes validated and retry-ready deliveries.
 
 ## Connection Model
 

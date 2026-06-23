@@ -25,6 +25,8 @@ public class EnrichmentConfig {
             "rabbitmq.publisher.confirm.timeout.ms";
     private static final String RABBITMQ_RETRY_DELAY_MS_KEY = "rabbitmq.retry.delay.ms";
     private static final String RABBITMQ_PASSWORD_KEY = "rabbitmq.password";
+    private static final String ENRICHMENT_MAX_RETRY_COUNT_KEY = "enrichment.max.retry.count";
+    private static final String ENRICHMENT_TOTAL_BAM_SCALE_KEY = "enrichment.total.bam.scale";
     private static final String EXCHANGE_RATE_API_URL_KEY = "exchange.rate.api.url";
     private static final String EXCHANGE_RATE_API_CONNECT_TIMEOUT_MS_KEY =
             "exchange.rate.api.connect.timeout.ms";
@@ -55,6 +57,8 @@ public class EnrichmentConfig {
     private final int rabbitMqPublisherConfirmTimeoutMs;
     private final int rabbitMqRetryDelayMs;
     private final Optional<String> rabbitMqPassword;
+    private final int enrichmentMaxRetryCount;
+    private final int enrichmentTotalBamScale;
     private final URI exchangeRateApiUrl;
     private final int exchangeRateApiConnectTimeoutMs;
     private final int exchangeRateApiRequestTimeoutMs;
@@ -111,6 +115,16 @@ public class EnrichmentConfig {
                 1,
                 Integer.MAX_VALUE);
         this.rabbitMqPassword = loadRabbitMqPassword(environment);
+        this.enrichmentMaxRetryCount = parseRangeInt(
+                valueFor(properties, ENRICHMENT_MAX_RETRY_COUNT_KEY),
+                ENRICHMENT_MAX_RETRY_COUNT_KEY,
+                1,
+                100);
+        this.enrichmentTotalBamScale = parseRangeInt(
+                valueFor(properties, ENRICHMENT_TOTAL_BAM_SCALE_KEY),
+                ENRICHMENT_TOTAL_BAM_SCALE_KEY,
+                0,
+                6);
         this.exchangeRateApiUrl = parseHttpsUri(valueFor(properties, EXCHANGE_RATE_API_URL_KEY),
                 EXCHANGE_RATE_API_URL_KEY);
         this.exchangeRateApiConnectTimeoutMs = parsePositiveInt(
@@ -211,6 +225,14 @@ public class EnrichmentConfig {
         return rabbitMqPassword;
     }
 
+    public int getEnrichmentMaxRetryCount() {
+        return enrichmentMaxRetryCount;
+    }
+
+    public int getEnrichmentTotalBamScale() {
+        return enrichmentTotalBamScale;
+    }
+
     public URI getExchangeRateApiUrl() {
         return exchangeRateApiUrl;
     }
@@ -286,6 +308,8 @@ public class EnrichmentConfig {
                 + ", rabbitMqPublisherConfirmTimeoutMs=" + rabbitMqPublisherConfirmTimeoutMs
                 + ", rabbitMqRetryDelayMs=" + rabbitMqRetryDelayMs
                 + ", rabbitMqPasswordPresent=" + rabbitMqPassword.isPresent()
+                + ", enrichmentMaxRetryCount=" + enrichmentMaxRetryCount
+                + ", enrichmentTotalBamScale=" + enrichmentTotalBamScale
                 + ", exchangeRateApiUrl=" + exchangeRateApiUrl
                 + ", exchangeRateApiConnectTimeoutMs=" + exchangeRateApiConnectTimeoutMs
                 + ", exchangeRateApiRequestTimeoutMs=" + exchangeRateApiRequestTimeoutMs

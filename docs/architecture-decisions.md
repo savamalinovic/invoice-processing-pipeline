@@ -43,10 +43,17 @@
 - Enrichment consumer transport uses one long-lived RabbitMQ connection.
 - Each configured Enrichment consumer uses its own RabbitMQ channel and one consumer registration.
 - Enrichment consumer uses manual acknowledgments and finite externally configurable prefetch.
-- Enrichment acknowledges `invoices.validated` deliveries only after the injected handler succeeds.
+- Enrichment acknowledges `invoices.validated` and `invoices.retry.ready` deliveries only after the required outgoing event publication is confirmed.
 - Enrichment permanently rejects malformed JSON, incompatible routing keys, incompatible statuses, missing invoices and missing message IDs without requeue.
 - Enrichment handler failures explicitly decide immediate requeue with `InvoiceEventHandlingException`.
-- Expected future exchange-rate API failures must use delayed retry topology instead of immediate requeue loops.
+- Exchange-rate API failures use delayed retry topology instead of immediate requeue loops.
+- Enrichment calculates `totalBAM = originalTotal * rateToBam`, with no line-level rounding and final-only `HALF_UP` rounding to the configured BAM scale.
+- Enrichment generates a fresh message ID for every newly published event; invoice ID is the business correlation identifier across stages.
+- Enrichment accepts initial attempts as `VALIDATED` with retry count `0`; delayed attempts keep JSON status `RETRY` and must have positive retry count.
+- Initial rate unavailability publishes `RETRY` with retry count `1`; later retry failures increment the count until the configured maximum, then publish `FAILED` with the current count.
+- Permanent event or invoice data failures are rejected without requeue; temporary infrastructure failures and publisher failures requeue the source delivery.
+- Publisher failure after a source delivery gives at-least-once Enrichment delivery and can produce duplicate downstream events.
+- No exactly-once guarantee is claimed for Enrichment processing.
 - Enrichment business logic remains separate from the RabbitMQ transport foundation.
 - Enrichment publishing uses one long-lived RabbitMQ connection.
 - Each concurrent Enrichment publish call uses its own RabbitMQ channel.
@@ -54,7 +61,8 @@
 - Enrichment delayed retry uses queue TTL on `q.enrichment.retry.delay` plus dead-letter routing to `invoices.retry.ready`.
 - Enrichment retry delay does not create one scheduled task per invoice.
 - Retry count is stored in `InvoiceEvent.retryCount` and duplicated into an AMQP `retry-count` header for routing diagnostics.
-- Application-level retry bounds will be enforced later by the Enrichment business handler.
+- Enrichment startup order is configuration, shared JSON codec, Redis rate cache, API client, cached provider, calculator, event factory, publisher, publisher startup, handler, validated consumer, retry-ready consumer.
+- Enrichment shutdown closes retry-ready consumer, validated consumer, publisher and Redis rate cache, then releases its keep-alive latch.
 - Malformed XML and integrity failures remain in the Watcher inbox under the current Watcher retry behavior.
 - Parser TCP service will use port `5000`.
 - RMI registry will use port `1099`.

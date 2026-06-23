@@ -32,6 +32,8 @@ class EnrichmentConfigTest {
             "rabbitmq.publisher.confirm.timeout.ms";
     private static final String RABBITMQ_RETRY_DELAY_MS_KEY = "rabbitmq.retry.delay.ms";
     private static final String RABBITMQ_PASSWORD_KEY = "rabbitmq.password";
+    private static final String ENRICHMENT_MAX_RETRY_COUNT_KEY = "enrichment.max.retry.count";
+    private static final String ENRICHMENT_TOTAL_BAM_SCALE_KEY = "enrichment.total.bam.scale";
     private static final String EXCHANGE_RATE_API_URL_KEY = "exchange.rate.api.url";
     private static final String EXCHANGE_RATE_API_CONNECT_TIMEOUT_MS_KEY =
             "exchange.rate.api.connect.timeout.ms";
@@ -62,6 +64,8 @@ class EnrichmentConfigTest {
             RABBITMQ_PUBLISHER_CONFIRM_TIMEOUT_MS_KEY,
             RABBITMQ_RETRY_DELAY_MS_KEY,
             RABBITMQ_PASSWORD_KEY,
+            ENRICHMENT_MAX_RETRY_COUNT_KEY,
+            ENRICHMENT_TOTAL_BAM_SCALE_KEY,
             EXCHANGE_RATE_API_URL_KEY,
             EXCHANGE_RATE_API_CONNECT_TIMEOUT_MS_KEY,
             EXCHANGE_RATE_API_REQUEST_TIMEOUT_MS_KEY,
@@ -113,6 +117,8 @@ class EnrichmentConfigTest {
         assertEquals(5000, config.getRabbitMqPublisherConfirmTimeoutMs());
         assertEquals(10000, config.getRabbitMqRetryDelayMs());
         assertTrue(config.getRabbitMqPassword().isEmpty());
+        assertEquals(3, config.getEnrichmentMaxRetryCount());
+        assertEquals(2, config.getEnrichmentTotalBamScale());
         assertEquals(URI.create("https://open.er-api.com/v6/latest/BAM"), config.getExchangeRateApiUrl());
         assertEquals(3000, config.getExchangeRateApiConnectTimeoutMs());
         assertEquals(5000, config.getExchangeRateApiRequestTimeoutMs());
@@ -143,6 +149,8 @@ class EnrichmentConfigTest {
         System.setProperty(RABBITMQ_SHUTDOWN_TIMEOUT_MS_KEY, "3000");
         System.setProperty(RABBITMQ_PUBLISHER_CONFIRM_TIMEOUT_MS_KEY, "4000");
         System.setProperty(RABBITMQ_RETRY_DELAY_MS_KEY, "2500");
+        System.setProperty(ENRICHMENT_MAX_RETRY_COUNT_KEY, "5");
+        System.setProperty(ENRICHMENT_TOTAL_BAM_SCALE_KEY, "4");
         System.setProperty(EXCHANGE_RATE_API_URL_KEY, "https://rates.example.test/latest/BAM");
         System.setProperty(EXCHANGE_RATE_API_CONNECT_TIMEOUT_MS_KEY, "1000");
         System.setProperty(EXCHANGE_RATE_API_REQUEST_TIMEOUT_MS_KEY, "2000");
@@ -171,6 +179,8 @@ class EnrichmentConfigTest {
         assertEquals(3000, config.getRabbitMqShutdownTimeoutMs());
         assertEquals(4000, config.getRabbitMqPublisherConfirmTimeoutMs());
         assertEquals(2500, config.getRabbitMqRetryDelayMs());
+        assertEquals(5, config.getEnrichmentMaxRetryCount());
+        assertEquals(4, config.getEnrichmentTotalBamScale());
         assertEquals(URI.create("https://rates.example.test/latest/BAM"), config.getExchangeRateApiUrl());
         assertEquals(1000, config.getExchangeRateApiConnectTimeoutMs());
         assertEquals(2000, config.getExchangeRateApiRequestTimeoutMs());
@@ -367,6 +377,22 @@ class EnrichmentConfigTest {
     @ValueSource(strings = {"0", "-1", "2147483648", "not-a-number"})
     void invalidRetryDelaysAreRejected(String retryDelay) {
         System.setProperty(RABBITMQ_RETRY_DELAY_MS_KEY, retryDelay);
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "101", "-1", "not-a-number"})
+    void invalidEnrichmentMaxRetryCountsAreRejected(String retryCount) {
+        System.setProperty(ENRICHMENT_MAX_RETRY_COUNT_KEY, retryCount);
+
+        assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "7", "not-a-number"})
+    void invalidTotalBamScalesAreRejected(String scale) {
+        System.setProperty(ENRICHMENT_TOTAL_BAM_SCALE_KEY, scale);
 
         assertThrows(IllegalArgumentException.class, this::configWithoutEnvironmentPassword);
     }
