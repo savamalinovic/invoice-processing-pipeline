@@ -2,9 +2,9 @@
 
 University Java project skeleton for an invoice processing system built as a Maven multi-module application.
 
-Most later-stage service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model, shared InvoiceEvent JSON contract, SHA-256 utility and TCP frame codecs in `common`, the connected Parser invoice-processing workflow, Watcher folder monitoring and TCP delivery, local validator business rules, Java RMI exposure for the Validator service, a Parser-side RMI client, the connected Enrichment workflow, and the backend Approval workflow.
+Most later-stage service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model, shared InvoiceEvent JSON contract, SHA-256 utility and TCP frame codecs in `common`, the connected Parser invoice-processing workflow, Watcher folder monitoring and TCP delivery, local validator business rules, Java RMI exposure for the Validator service, a Parser-side RMI client, the connected Enrichment workflow, the backend Approval workflow, the Approval client, and Aggregator RabbitMQ ingestion into Redis state.
 
-RabbitMQ topology decisions are documented. Parser publishing is implemented, Enrichment now consumes validated and retry-ready events, enriches invoices with BAM totals, and publishes enriched, retry or failed events with publisher confirms, and Approval consumes enriched events and publishes approved or pending-approval events with publisher confirms.
+RabbitMQ topology decisions are documented. Parser publishing is implemented, Enrichment now consumes validated and retry-ready events, enriches invoices with BAM totals, and publishes enriched, retry or failed events with publisher confirms, Approval consumes enriched events and publishes approved or pending-approval events with publisher confirms, and Aggregator consumes lifecycle events into Redis.
 
 ## Modules
 
@@ -17,7 +17,7 @@ RabbitMQ topology decisions are documented. Parser publishing is implemented, En
 | `enrichment-service` | Runnable enrichment workflow: consumes validated and retry-ready invoice events, calculates BAM totals using exchange rates, and publishes enriched, retry or failed events. |
 | `approval-service` | Runnable backend Approval workflow: consumes enriched invoices and publishes automatic approvals or pending-approval events. |
 | `approval-client` | JavaFX manual-approval client with a headless RabbitMQ backend for pending invoice decisions. |
-| `aggregator-service` | Aggregator state model, deterministic reducer and Redis repository; RabbitMQ and multicast are not connected yet. |
+| `aggregator-service` | Runnable lifecycle aggregator: consumes RabbitMQ invoice events, applies the deterministic reducer, and persists Redis records and indexes; UDP multicast is not connected yet. |
 | `monitor-client` | Monitor client skeleton. |
 | `rest-api-service` | REST API service skeleton. |
 | `invoice-generator` | Invoice generator skeleton. |
@@ -109,7 +109,9 @@ Approval-client unit coverage runs in the normal build. When RabbitMQ integratio
 ./mvnw -pl approval-client -Drabbitmq.integration.tests=true test
 ```
 
-The Aggregator shared state model and Redis repository are implemented, but RabbitMQ consumption, UDP multicast and service startup wiring are still intentionally absent. Aggregated invoice records are stored as UTF-8 JSON at `invoice:{id}` by default, processed event markers use `invoice:event:{messageId}`, and lifecycle indexes are Redis sorted sets named `invoices` and `invoices:status:{STATUS}`. The reducer applies deterministic lifecycle transitions, treats `APPROVED`, `REJECTED` and `FAILED` as terminal statuses, marks stale processed events for idempotency, and updates record JSON plus indexes atomically through Redis optimistic transactions.
+The Aggregator service owns durable queue `q.aggregator.events`, bound only to lifecycle routes `invoices.validated`, `invoices.rejected`, `invoices.enriched`, `invoices.retry`, `invoices.failed`, `invoices.pending_approval` and `invoices.approved`. It deliberately does not bind `invoices.retry.ready`, which is an Enrichment-internal transport route. The consumer uses one long-lived RabbitMQ connection, finite configurable prefetch, manual acknowledgments and up to `rabbitmq.consumer.count` consumer channels. Successful CREATED, UPDATED, DUPLICATE, STALE and NO_CHANGE repository outcomes are acknowledged; permanently invalid deliveries are rejected without requeue; temporary Redis or infrastructure failures are nacked with requeue.
+
+Aggregated invoice records are stored as UTF-8 JSON at `invoice:{id}` by default, processed event markers use `invoice:event:{messageId}`, and lifecycle indexes are Redis sorted sets named `invoices` and `invoices:status:{STATUS}`. The reducer applies deterministic lifecycle transitions, treats `APPROVED`, `REJECTED` and `FAILED` as terminal statuses, marks stale processed events for idempotency, and updates record JSON plus indexes atomically through Redis optimistic transactions. Events for the same invoice may be consumed concurrently across configured channels; Redis optimistic transactions and the reducer protect state integrity without relying on RabbitMQ ordering.
 
 Optional Aggregator Redis integration tests are skipped during normal builds. Run them only when Redis is available:
 
@@ -125,10 +127,10 @@ Rejected, oversized, unstable, unreadable, communication-failed, or move-failed 
 
 The project messaging decision uses RabbitMQ through the native Java AMQP 0-9-1 client. The planned local broker settings are AMQP port `5672`, management UI port `15672`, and virtual host `/invoice-processing`.
 
-RabbitMQ topology is designed in [docs/rabbitmq-topology.md](docs/rabbitmq-topology.md). Parser publishing, the Enrichment validated/retry-ready consumers plus event publisher, and the Approval enriched consumer plus event publisher are implemented; no broker password is stored in this repository.
+RabbitMQ topology is designed in [docs/rabbitmq-topology.md](docs/rabbitmq-topology.md). Parser publishing, the Enrichment validated/retry-ready consumers plus event publisher, the Approval enriched consumer plus event publisher, Approval-client pending consumption and manual decision publishing, and Aggregator lifecycle consumption are implemented; no broker password is stored in this repository.
 
 ## Logging
 
-SLF4J and Logback are configured for implemented Watcher, Parser, Validator, Enrichment and Approval components. They log to the console and rolling service-specific files under `logs/` by default.
+SLF4J and Logback are configured for implemented Watcher, Parser, Validator, Enrichment, Approval, Approval-client and Aggregator components. They log to the console and rolling service-specific files under `logs/` by default.
 
 `LOG_DIR` overrides the log directory, and `LOG_LEVEL` overrides the default `INFO` production level. Future runnable services will adopt the same logging setup as they are implemented.

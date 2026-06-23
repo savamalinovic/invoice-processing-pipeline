@@ -118,6 +118,14 @@ Manual approval publishes an `APPROVED` event to `invoices.approved`; manual rej
 
 If decision publication fails, the pending delivery remains unacknowledged and the user can retry the decision. If publication succeeds but the source ACK fails, the outcome is uncertain under at-least-once delivery and duplicate decision events are possible after redelivery. On shutdown, unresolved deliveries are left unacknowledged and RabbitMQ requeues them when the consumer channel closes.
 
+## Aggregator Lifecycle Consumer
+
+Aggregator owns and idempotently declares durable queue `q.aggregator.events`, then binds it to lifecycle routing keys `invoices.validated`, `invoices.rejected`, `invoices.enriched`, `invoices.retry`, `invoices.failed`, `invoices.pending_approval` and `invoices.approved`. The queue provides a durable sink for lifecycle output routes so publishers can route mandatory messages while Aggregator independently builds REST-facing state. It is not bound to `invoices.retry.ready` because that key is an Enrichment-internal delay-completion signal, not a lifecycle event.
+
+Aggregator consumes with manual acknowledgments, one long-lived RabbitMQ connection, one channel per configured consumer registration, finite configurable prefetch and no per-message thread creation. Malformed JSON, unsupported routing keys, status/routing mismatches, missing message IDs, invalid event timestamps, missing invoices, missing invoice IDs and negative retry counts are rejected without requeue before Redis processing. Repository outcomes CREATED, UPDATED, DUPLICATE, STALE and NO_CHANGE are acknowledged because each was deliberately evaluated or already processed. Redis or temporary infrastructure failures are nacked with requeue; permanently invalid event data is rejected without requeue.
+
+Events for the same invoice can arrive concurrently across consumer channels. Aggregator does not rely on RabbitMQ preserving invoice ordering across multiple consumers; Redis optimistic transactions, exact message-id idempotency and the deterministic reducer protect state integrity. Older valid events may be classified as STALE and acknowledged.
+
 ## Connection Model
 
 Each running service should use one long-lived RabbitMQ connection. Parser publishing uses one long-lived connection, and each concurrent publish call uses its own channel. Channels are lightweight, but they must not be shared unsafely across concurrent publishing threads. Resources are closed during graceful shutdown.

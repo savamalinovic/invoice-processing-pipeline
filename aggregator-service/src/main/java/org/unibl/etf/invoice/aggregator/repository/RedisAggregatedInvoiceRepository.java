@@ -227,7 +227,8 @@ public class RedisAggregatedInvoiceRepository implements AggregatedInvoiceReposi
                     keys.messageId());
             throw new AggregatedInvoiceRepositoryException(
                     "Aggregation event rejected invoiceId=" + keys.invoiceId(),
-                    e);
+                    e,
+                    !e.isInvalidIncomingEvent());
         }
     }
 

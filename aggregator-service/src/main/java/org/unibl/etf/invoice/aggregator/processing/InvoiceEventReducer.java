@@ -165,22 +165,30 @@ public class InvoiceEventReducer {
             throws InvoiceAggregationException {
         String currentInvoiceId = normalizeRequired(current.getInvoiceId(), "current.invoiceId");
         if (!currentInvoiceId.equals(incomingInvoiceId)) {
-            throw new InvoiceAggregationException("incoming invoice ID does not match current record");
+            throw new InvoiceAggregationException("incoming invoice ID does not match current record", true);
         }
         if (current.getStatus() == null || !ALLOWED_TRANSITIONS.containsKey(current.getStatus())) {
-            throw new InvoiceAggregationException("current status is not supported");
+            throw new InvoiceAggregationException("current status is not supported", false);
         }
         if (current.getVersion() <= 0) {
-            throw new InvoiceAggregationException("current version must be greater than zero");
+            throw new InvoiceAggregationException("current version must be greater than zero", false);
         }
-        parseTimestamp(normalizeRequired(current.getLastEventTimestamp(), "current.lastEventTimestamp"));
+        parseTimestamp(normalizeRequired(current.getLastEventTimestamp(), "current.lastEventTimestamp"), false);
     }
 
     private static Instant parseTimestamp(String timestamp) throws InvoiceAggregationException {
+        return parseTimestamp(timestamp, true);
+    }
+
+    private static Instant parseTimestamp(String timestamp, boolean invalidIncomingEvent)
+            throws InvoiceAggregationException {
         try {
             return Instant.parse(timestamp);
         } catch (DateTimeParseException e) {
-            throw new InvoiceAggregationException("eventTimestamp must be valid ISO-8601 instant", e);
+            throw new InvoiceAggregationException(
+                    "eventTimestamp must be valid ISO-8601 instant",
+                    e,
+                    invalidIncomingEvent);
         }
     }
 

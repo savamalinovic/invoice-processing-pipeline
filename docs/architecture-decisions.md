@@ -108,6 +108,13 @@
 - Aggregator Redis updates use optimistic WATCH/MULTI/EXEC transactions over the invoice record and exact event marker key so record JSON, event marker, all-invoice index and status indexes commit atomically.
 - Aggregator marks processed stale events so repeated stale redeliveries become duplicate checks rather than repeated reductions.
 - Aggregator idempotency is by event `messageId`, converting at-least-once input into idempotent state updates for the same event, but no exactly-once distributed guarantee is claimed.
+- Aggregator owns durable queue `q.aggregator.events`, bound exactly to `invoices.validated`, `invoices.rejected`, `invoices.enriched`, `invoices.retry`, `invoices.failed`, `invoices.pending_approval` and `invoices.approved`.
+- Aggregator deliberately does not bind `invoices.retry.ready` because retry-ready is an Enrichment-internal transport route rather than a lifecycle status.
+- Aggregator uses one long-lived RabbitMQ consumer connection, one channel per configured consumer registration, manual acknowledgments and finite externally configurable prefetch.
+- Aggregator rejects malformed JSON, unsupported routing keys, routing/status mismatches and invalid required envelope data without requeue before invoking Redis processing.
+- Aggregator acknowledges CREATED, UPDATED, DUPLICATE, STALE and NO_CHANGE repository outcomes because they were deliberately processed or already processed.
+- Aggregator nacks temporary Redis or infrastructure processing failures with requeue, while permanent invalid incoming event data is rejected without requeue.
+- Aggregator finite consumer concurrency improves throughput, and Redis optimistic transactions remain the source of truth for state integrity when same-invoice events are delivered concurrently.
 - Malformed XML and integrity failures remain in the Watcher inbox under the current Watcher retry behavior.
 - Parser TCP service will use port `5000`.
 - RMI registry will use port `1099`.

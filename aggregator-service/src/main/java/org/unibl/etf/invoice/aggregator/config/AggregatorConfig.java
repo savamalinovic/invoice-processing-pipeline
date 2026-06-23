@@ -9,6 +9,18 @@ import java.util.function.Function;
 public class AggregatorConfig {
     private static final String CONFIG_RESOURCE = "aggregator.properties";
     private static final String REDIS_PASSWORD_ENV_KEY = "REDIS_PASSWORD";
+    private static final String RABBITMQ_PASSWORD_ENV_KEY = "RABBITMQ_PASSWORD";
+    private static final String RABBITMQ_HOST_KEY = "rabbitmq.host";
+    private static final String RABBITMQ_PORT_KEY = "rabbitmq.port";
+    private static final String RABBITMQ_VIRTUAL_HOST_KEY = "rabbitmq.virtual.host";
+    private static final String RABBITMQ_USERNAME_KEY = "rabbitmq.username";
+    private static final String RABBITMQ_CONNECTION_TIMEOUT_MS_KEY = "rabbitmq.connection.timeout.ms";
+    private static final String RABBITMQ_REQUESTED_HEARTBEAT_SECONDS_KEY =
+            "rabbitmq.requested.heartbeat.seconds";
+    private static final String RABBITMQ_CONSUMER_PREFETCH_KEY = "rabbitmq.consumer.prefetch";
+    private static final String RABBITMQ_CONSUMER_COUNT_KEY = "rabbitmq.consumer.count";
+    private static final String RABBITMQ_SHUTDOWN_TIMEOUT_MS_KEY = "rabbitmq.shutdown.timeout.ms";
+    private static final String RABBITMQ_PASSWORD_KEY = "rabbitmq.password";
     private static final String REDIS_HOST_KEY = "redis.host";
     private static final String REDIS_PORT_KEY = "redis.port";
     private static final String REDIS_DATABASE_KEY = "redis.database";
@@ -40,6 +52,16 @@ public class AggregatorConfig {
     private final int redisTransactionMaxRetries;
     private final int redisShutdownTimeoutMs;
     private final Optional<String> redisPassword;
+    private final String rabbitMqHost;
+    private final int rabbitMqPort;
+    private final String rabbitMqVirtualHost;
+    private final String rabbitMqUsername;
+    private final int rabbitMqConnectionTimeoutMs;
+    private final int rabbitMqRequestedHeartbeatSeconds;
+    private final int rabbitMqConsumerPrefetch;
+    private final int rabbitMqConsumerCount;
+    private final int rabbitMqShutdownTimeoutMs;
+    private final Optional<String> rabbitMqPassword;
 
     public AggregatorConfig() {
         this(System::getenv);
@@ -98,6 +120,28 @@ public class AggregatorConfig {
                 valueFor(properties, REDIS_SHUTDOWN_TIMEOUT_MS_KEY),
                 REDIS_SHUTDOWN_TIMEOUT_MS_KEY);
         this.redisPassword = loadRedisPassword(environment);
+        this.rabbitMqHost = requireNotBlank(valueFor(properties, RABBITMQ_HOST_KEY), RABBITMQ_HOST_KEY);
+        this.rabbitMqPort = parsePort(valueFor(properties, RABBITMQ_PORT_KEY), RABBITMQ_PORT_KEY);
+        this.rabbitMqVirtualHost = requireNotBlank(
+                valueFor(properties, RABBITMQ_VIRTUAL_HOST_KEY),
+                RABBITMQ_VIRTUAL_HOST_KEY);
+        this.rabbitMqUsername = requireNotBlank(valueFor(properties, RABBITMQ_USERNAME_KEY), RABBITMQ_USERNAME_KEY);
+        this.rabbitMqConnectionTimeoutMs = parsePositiveInt(
+                valueFor(properties, RABBITMQ_CONNECTION_TIMEOUT_MS_KEY),
+                RABBITMQ_CONNECTION_TIMEOUT_MS_KEY);
+        this.rabbitMqRequestedHeartbeatSeconds = parseZeroOrPositiveInt(
+                valueFor(properties, RABBITMQ_REQUESTED_HEARTBEAT_SECONDS_KEY),
+                RABBITMQ_REQUESTED_HEARTBEAT_SECONDS_KEY);
+        this.rabbitMqConsumerPrefetch = parsePositiveInt(
+                valueFor(properties, RABBITMQ_CONSUMER_PREFETCH_KEY),
+                RABBITMQ_CONSUMER_PREFETCH_KEY);
+        this.rabbitMqConsumerCount = parsePositiveInt(
+                valueFor(properties, RABBITMQ_CONSUMER_COUNT_KEY),
+                RABBITMQ_CONSUMER_COUNT_KEY);
+        this.rabbitMqShutdownTimeoutMs = parsePositiveInt(
+                valueFor(properties, RABBITMQ_SHUTDOWN_TIMEOUT_MS_KEY),
+                RABBITMQ_SHUTDOWN_TIMEOUT_MS_KEY);
+        this.rabbitMqPassword = loadRabbitMqPassword(environment);
     }
 
     public String getRedisHost() {
@@ -160,6 +204,46 @@ public class AggregatorConfig {
         return redisPassword;
     }
 
+    public String getRabbitMqHost() {
+        return rabbitMqHost;
+    }
+
+    public int getRabbitMqPort() {
+        return rabbitMqPort;
+    }
+
+    public String getRabbitMqVirtualHost() {
+        return rabbitMqVirtualHost;
+    }
+
+    public String getRabbitMqUsername() {
+        return rabbitMqUsername;
+    }
+
+    public int getRabbitMqConnectionTimeoutMs() {
+        return rabbitMqConnectionTimeoutMs;
+    }
+
+    public int getRabbitMqRequestedHeartbeatSeconds() {
+        return rabbitMqRequestedHeartbeatSeconds;
+    }
+
+    public int getRabbitMqConsumerPrefetch() {
+        return rabbitMqConsumerPrefetch;
+    }
+
+    public int getRabbitMqConsumerCount() {
+        return rabbitMqConsumerCount;
+    }
+
+    public int getRabbitMqShutdownTimeoutMs() {
+        return rabbitMqShutdownTimeoutMs;
+    }
+
+    public Optional<String> getRabbitMqPassword() {
+        return rabbitMqPassword;
+    }
+
     @Override
     public String toString() {
         return "AggregatorConfig{"
@@ -178,6 +262,16 @@ public class AggregatorConfig {
                 + ", redisTransactionMaxRetries=" + redisTransactionMaxRetries
                 + ", redisShutdownTimeoutMs=" + redisShutdownTimeoutMs
                 + ", redisPasswordPresent=" + redisPassword.isPresent()
+                + ", rabbitMqHost='" + rabbitMqHost + '\''
+                + ", rabbitMqPort=" + rabbitMqPort
+                + ", rabbitMqVirtualHost='" + rabbitMqVirtualHost + '\''
+                + ", rabbitMqUsername='" + rabbitMqUsername + '\''
+                + ", rabbitMqConnectionTimeoutMs=" + rabbitMqConnectionTimeoutMs
+                + ", rabbitMqRequestedHeartbeatSeconds=" + rabbitMqRequestedHeartbeatSeconds
+                + ", rabbitMqConsumerPrefetch=" + rabbitMqConsumerPrefetch
+                + ", rabbitMqConsumerCount=" + rabbitMqConsumerCount
+                + ", rabbitMqShutdownTimeoutMs=" + rabbitMqShutdownTimeoutMs
+                + ", rabbitMqPasswordPresent=" + rabbitMqPassword.isPresent()
                 + '}';
     }
 
@@ -250,6 +344,20 @@ public class AggregatorConfig {
         }
 
         String environmentPassword = environment.apply(REDIS_PASSWORD_ENV_KEY);
+        if (environmentPassword != null && !environmentPassword.isBlank()) {
+            return Optional.of(environmentPassword);
+        }
+
+        return Optional.empty();
+    }
+
+    private static Optional<String> loadRabbitMqPassword(Function<String, String> environment) {
+        String systemPassword = System.getProperty(RABBITMQ_PASSWORD_KEY);
+        if (systemPassword != null && !systemPassword.isBlank()) {
+            return Optional.of(systemPassword);
+        }
+
+        String environmentPassword = environment.apply(RABBITMQ_PASSWORD_ENV_KEY);
         if (environmentPassword != null && !environmentPassword.isBlank()) {
             return Optional.of(environmentPassword);
         }
