@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ProgressIndicator?>
+<?import javafx.scene.control.SplitPane?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.TextArea?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Priority?>
+<?import javafx.scene.layout.RowConstraints?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane prefHeight="750.0" prefWidth="1200.0" styleClass="app-root" xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1" fx:controller="org.unibl.etf.invoice.approvalclient.ui.ApprovalClientController">
+    <top>
+        <VBox styleClass="app-header">
+            <HBox alignment="CENTER_LEFT" spacing="16.0">
+                <Label styleClass="app-title" text="Invoice Approval Client" />
+                <Label fx:id="connectionStatusLabel" styleClass="status-badge" text="Connecting to RabbitMQ..." />
+                <ProgressIndicator fx:id="progressIndicator" maxHeight="22.0" maxWidth="22.0" prefHeight="22.0" prefWidth="22.0" />
+                <HBox HBox.hgrow="ALWAYS" />
+                <Label fx:id="pendingCountLabel" styleClass="pending-count" text="Pending: 0" />
+            </HBox>
+        </VBox>
+    </top>
+    <center>
+        <SplitPane fx:id="mainSplitPane" dividerPositions="0.48">
+            <items>
+                <VBox spacing="8.0" styleClass="panel">
+                    <Label styleClass="section-title" text="Pending Invoices" />
+                    <TableView fx:id="pendingTable" VBox.vgrow="ALWAYS">
+                        <columns>
+                            <TableColumn fx:id="invoiceIdColumn" prefWidth="130.0" text="Invoice ID" />
+                            <TableColumn fx:id="clientNameColumn" prefWidth="170.0" text="Client" />
+                            <TableColumn fx:id="jibColumn" prefWidth="120.0" text="JIB" />
+                            <TableColumn fx:id="issueDateColumn" prefWidth="105.0" text="Issue Date" />
+                            <TableColumn fx:id="currencyColumn" prefWidth="80.0" text="Currency" />
+                            <TableColumn fx:id="totalBamColumn" prefWidth="110.0" text="Total BAM" />
+                            <TableColumn fx:id="rateSourceColumn" prefWidth="105.0" text="Rate Source" />
+                            <TableColumn fx:id="receivedColumn" prefWidth="180.0" text="Received" />
+                        </columns>
+                        <columnResizePolicy>
+                            <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN" />
+                        </columnResizePolicy>
+                    </TableView>
+                </VBox>
+                <VBox spacing="12.0" styleClass="panel">
+                    <Label styleClass="section-title" text="Invoice Details" />
+                    <Label fx:id="emptySelectionLabel" styleClass="empty-selection" text="Select a pending invoice to review details." />
+                    <GridPane hgap="14.0" vgap="7.0">
+                        <columnConstraints>
+                            <ColumnConstraints minWidth="120.0" />
+                            <ColumnConstraints hgrow="ALWAYS" minWidth="180.0" />
+                            <ColumnConstraints minWidth="120.0" />
+                            <ColumnConstraints hgrow="ALWAYS" minWidth="180.0" />
+                        </columnConstraints>
+                        <children>
+                            <Label styleClass="detail-label" text="Invoice ID" GridPane.columnIndex="0" GridPane.rowIndex="0" />
+                            <Label fx:id="invoiceIdValue" styleClass="detail-value" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+                            <Label styleClass="detail-label" text="Issue Date" GridPane.columnIndex="2" GridPane.rowIndex="0" />
+                            <Label fx:id="issueDateValue" styleClass="detail-value" GridPane.columnIndex="3" GridPane.rowIndex="0" />
+                            <Label styleClass="detail-label" text="Currency" GridPane.columnIndex="0" GridPane.rowIndex="1" />
+                            <Label fx:id="currencyValue" styleClass="detail-value" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+                            <Label styleClass="detail-label" text="Total BAM" GridPane.columnIndex="2" GridPane.rowIndex="1" />
+                            <Label fx:id="totalBamValue" styleClass="detail-value" GridPane.columnIndex="3" GridPane.rowIndex="1" />
+                            <Label styleClass="detail-label" text="Rate Source" GridPane.columnIndex="0" GridPane.rowIndex="2" />
+                            <Label fx:id="rateSourceValue" styleClass="detail-value" GridPane.columnIndex="1" GridPane.rowIndex="2" />
+                            <Label styleClass="detail-label" text="Status" GridPane.columnIndex="2" GridPane.rowIndex="2" />
+                            <Label fx:id="currentStatusValue" styleClass="detail-value" GridPane.columnIndex="3" GridPane.rowIndex="2" />
+                            <Label styleClass="detail-label" text="Retry Count" GridPane.columnIndex="0" GridPane.rowIndex="3" />
+                            <Label fx:id="retryCountValue" styleClass="detail-value" GridPane.columnIndex="1" GridPane.rowIndex="3" />
+                            <Label styleClass="detail-label" text="Received" GridPane.columnIndex="2" GridPane.rowIndex="3" />
+                            <Label fx:id="receivedTimestampValue" styleClass="detail-value" GridPane.columnIndex="3" GridPane.rowIndex="3" />
+                        </children>
+                    </GridPane>
+                    <Label styleClass="section-title compact" text="Client" />
+                    <GridPane hgap="14.0" vgap="7.0">
+                        <columnConstraints>
+                            <ColumnConstraints minWidth="120.0" />
+                            <ColumnConstraints hgrow="ALWAYS" minWidth="180.0" />
+                            <ColumnConstraints minWidth="120.0" />
+                            <ColumnConstraints hgrow="ALWAYS" minWidth="180.0" />
+                        </columnConstraints>
+                        <children>
+                            <Label styleClass="detail-label" text="Name" GridPane.columnIndex="0" GridPane.rowIndex="0" />
+                            <Label fx:id="clientNameValue" styleClass="detail-value" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+                            <Label styleClass="detail-label" text="JIB" GridPane.columnIndex="2" GridPane.rowIndex="0" />
+                            <Label fx:id="clientJibValue" styleClass="detail-value" GridPane.columnIndex="3" GridPane.rowIndex="0" />
+                            <Label styleClass="detail-label" text="Address" GridPane.columnIndex="0" GridPane.rowIndex="1" />
+                            <Label fx:id="clientAddressValue" styleClass="detail-value" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+                            <Label styleClass="detail-label" text="Email" GridPane.columnIndex="2" GridPane.rowIndex="1" />
+                            <Label fx:id="clientEmailValue" styleClass="detail-value" GridPane.columnIndex="3" GridPane.rowIndex="1" />
+                        </children>
+                    </GridPane>
+                    <Label styleClass="section-title compact" text="Items" />
+                    <TableView fx:id="itemsTable" prefHeight="170.0" VBox.vgrow="ALWAYS">
+                        <columns>
+                            <TableColumn fx:id="itemDescriptionColumn" prefWidth="260.0" text="Description" />
+                            <TableColumn fx:id="itemQuantityColumn" prefWidth="100.0" text="Quantity" />
+                            <TableColumn fx:id="itemUnitPriceColumn" prefWidth="120.0" text="Unit Price" />
+                            <TableColumn fx:id="itemLineTotalColumn" prefWidth="120.0" text="Line Total" />
+                        </columns>
+                        <columnResizePolicy>
+                            <TableView fx:constant="CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN" />
+                        </columnResizePolicy>
+                    </TableView>
+                    <VBox spacing="6.0" styleClass="decision-box">
+                        <HBox alignment="CENTER_LEFT" spacing="10.0">
+                            <Label styleClass="section-title compact" text="Decision" />
+                            <HBox HBox.hgrow="ALWAYS" />
+                            <Label fx:id="reasonCountLabel" styleClass="character-count" text="0 / 0" />
+                        </HBox>
+                        <TextArea fx:id="rejectionReasonTextArea" prefRowCount="3" promptText="Required only for rejection" wrapText="true" />
+                        <Label fx:id="validationMessageLabel" styleClass="validation-message" />
+                        <HBox alignment="CENTER_RIGHT" spacing="8.0">
+                            <Button fx:id="approveButton" mnemonicParsing="false" onAction="#approveSelected" styleClass="approve-button" text="Approve" />
+                            <Button fx:id="rejectButton" mnemonicParsing="false" onAction="#rejectSelected" styleClass="reject-button" text="Reject" />
+                        </HBox>
+                    </VBox>
+                </VBox>
+            </items>
+        </SplitPane>
+    </center>
+    <bottom>
+        <HBox alignment="CENTER_LEFT" spacing="8.0" styleClass="status-bar">
+            <Label styleClass="status-label" text="Status" />
+            <Label fx:id="operationStatusLabel" text="Starting" HBox.hgrow="ALWAYS" />
+        </HBox>
+    </bottom>
+    <padding>
+        <Insets bottom="0.0" left="0.0" right="0.0" top="0.0" />
+    </padding>
+</BorderPane>

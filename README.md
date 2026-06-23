@@ -16,7 +16,7 @@ RabbitMQ topology decisions are documented. Parser publishing is implemented, En
 | `validator-service` | Local invoice validation rules exposed through Java RMI. |
 | `enrichment-service` | Runnable enrichment workflow: consumes validated and retry-ready invoice events, calculates BAM totals using exchange rates, and publishes enriched, retry or failed events. |
 | `approval-service` | Runnable backend Approval workflow: consumes enriched invoices and publishes automatic approvals or pending-approval events. |
-| `approval-client` | Headless manual-approval messaging backend; JavaFX GUI is not implemented yet. |
+| `approval-client` | JavaFX manual-approval client with a headless RabbitMQ backend for pending invoice decisions. |
 | `aggregator-service` | Aggregator service skeleton. |
 | `monitor-client` | Monitor client skeleton. |
 | `rest-api-service` | REST API service skeleton. |
@@ -65,7 +65,17 @@ The Approval service owns and declares durable `q.approval.enriched`, consumes `
 
 Approval acknowledges the enriched source delivery only after the outgoing approved or pending-approval publication is persistent, confirmed by RabbitMQ and not returned by mandatory routing. Approval declares only its own input queue and the shared exchange; it does not declare Approval-client or Aggregator queues, so `invoices.pending_approval` and `invoices.approved` may be unroutable until downstream topology exists.
 
-The Approval client now provides the headless backend for future manual review. It owns durable queue `q.approval-client.pending`, bound to `invoices.pending_approval`, and consumes with manual acknowledgments and finite prefetch. Valid pending deliveries remain unacknowledged while awaiting a user decision exposed through asynchronous backend methods. Manual approve publishes `invoices.approved` with reason `MANUAL_APPROVED`; manual reject publishes `invoices.rejected` with a required nonblank reason using `MANUAL_REJECTED: <reason>`. The original pending delivery is acknowledged only after the outgoing decision publication is confirmed and not returned by mandatory routing. If the client closes with unresolved requests, those unacknowledged deliveries return to RabbitMQ for redelivery. The JavaFX GUI is intentionally not implemented yet.
+The Approval client provides a JavaFX GUI backed by the headless manual-review RabbitMQ backend. It owns durable queue `q.approval-client.pending`, bound to `invoices.pending_approval`, and consumes with manual acknowledgments and finite prefetch. Valid pending deliveries remain unacknowledged while awaiting a user decision exposed through asynchronous backend methods. Pending requests appear in real time, and the GUI displays invoice, client and item details needed for manual review. Manual approve publishes `invoices.approved` with reason `MANUAL_APPROVED`; manual reject publishes `invoices.rejected` with a required nonblank reason using `MANUAL_REJECTED: <reason>`. Approval and rejection operations are asynchronous and do not block the JavaFX Application Thread.
+
+The original pending delivery is acknowledged only after the outgoing decision publication is confirmed and not returned by mandatory routing. If the client closes with unresolved requests, those unacknowledged deliveries return to RabbitMQ for redelivery.
+
+Run the Approval client GUI with a graphical desktop available:
+
+```bash
+RABBITMQ_PASSWORD=... ./mvnw -pl approval-client javafx:run
+```
+
+Under WSL, WSLg or another working X11/Wayland display is required. Starting the Approval client declares `q.approval-client.pending`; Approval Service publication to `invoices.pending_approval` requires that queue or another matching sink topology to exist. Manual decision publication to `invoices.approved` or `invoices.rejected` is mandatory, so a downstream Aggregator queue or temporary sink binding must exist for those routing keys during manual smoke tests.
 
 Optional real-Redis integration tests are skipped during normal builds. Run them only when a Redis server is available:
 

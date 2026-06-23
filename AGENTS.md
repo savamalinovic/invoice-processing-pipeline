@@ -61,9 +61,12 @@
 - Do not hardcode ports, credentials, folder paths or URLs in Java source.
 - Implement only the explicitly requested step.
 - GUI threads must never perform blocking network operations.
+- Background callbacks touching UI state must use `Platform.runLater` or the project `UiDispatcher`.
+- Normal Maven tests must remain headless-safe and must not require a JavaFX Stage or display server.
 - Human-decision messages remain unacknowledged until the confirmed outgoing decision publication succeeds.
 - Manual invoice rejection requires a nonblank rejection reason.
 - UI models must not expose mutable internal processing state.
+- UI controllers must depend on backend facades rather than RabbitMQ channels, connections or publishers.
 - Approval-client messaging code must remain independent of JavaFX.
 - Prefer clear code suitable for explanation at a university defense.
 - Run the complete Maven build after every change.

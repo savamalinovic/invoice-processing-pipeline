@@ -1,0 +1,113 @@
+.app-root {
+    -fx-font-family: "System";
+    -fx-font-size: 13px;
+    -fx-background-color: #f5f7f8;
+}
+
+.app-header {
+    -fx-background-color: #25313b;
+    -fx-padding: 14 18;
+}
+
+.app-title {
+    -fx-font-size: 20px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #ffffff;
+}
+
+.status-badge {
+    -fx-background-color: #e9f1ed;
+    -fx-background-radius: 4;
+    -fx-padding: 5 9;
+    -fx-text-fill: #1c4634;
+    -fx-font-weight: 700;
+}
+
+.pending-count {
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: 700;
+}
+
+.panel {
+    -fx-padding: 14;
+    -fx-background-color: #ffffff;
+}
+
+.section-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #263238;
+}
+
+.compact {
+    -fx-font-size: 13px;
+}
+
+.detail-label {
+    -fx-text-fill: #60717d;
+    -fx-font-weight: 700;
+}
+
+.detail-value {
+    -fx-text-fill: #1f2c33;
+}
+
+.empty-selection {
+    -fx-text-fill: #6b7b86;
+    -fx-padding: 7 0;
+}
+
+.decision-box {
+    -fx-padding: 10 0 0 0;
+}
+
+.character-count {
+    -fx-text-fill: #657681;
+}
+
+.validation-message {
+    -fx-text-fill: #9b2f2f;
+    -fx-font-weight: 700;
+}
+
+.approve-button {
+    -fx-background-color: #2f6f50;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: 700;
+    -fx-background-radius: 4;
+    -fx-padding: 7 16;
+}
+
+.reject-button {
+    -fx-background-color: #9f3a38;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: 700;
+    -fx-background-radius: 4;
+    -fx-padding: 7 16;
+}
+
+.table-view {
+    -fx-border-color: #d7dee2;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: #e9eef1;
+}
+
+.table-view .column-header .label {
+    -fx-text-fill: #263238;
+    -fx-font-weight: 700;
+}
+
+.status-bar {
+    -fx-padding: 8 14;
+    -fx-background-color: #e9eef1;
+    -fx-border-color: #d3dbdf transparent transparent transparent;
+}
+
+.status-label {
+    -fx-font-weight: 700;
+    -fx-text-fill: #455a64;
+}

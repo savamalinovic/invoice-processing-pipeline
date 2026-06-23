@@ -82,11 +82,18 @@
 - Approval-client publishes every manual decision with a fresh outgoing message ID.
 - Approval-client manual rejection requires a nonblank user reason and trims leading and trailing whitespace.
 - Approval-client leaves the RabbitMQ pending delivery unacknowledged while awaiting user action.
+- Approval-client JavaFX UI depends on `ApprovalClientOperations`, not RabbitMQ channels, connections, consumers or publishers.
+- Approval-client backend startup and shutdown run on a bounded lifecycle executor outside the JavaFX Application Thread.
+- Approval-client listener updates are bridged through `UiDispatcher`; the production dispatcher uses `Platform.runLater` when the callback is not already on the JavaFX Application Thread.
+- Approval-client reconciles a full pending snapshot after backend startup so listener callbacks that arrive before controller attachment or during startup do not leave the GUI stale.
 - Approval-client exposes detached UI-facing pending events so GUI mutation cannot change internal processing state.
 - Approval-client GUI callers use asynchronous decision methods and must not perform blocking network work on the GUI thread.
+- Approval-client decision `CompletionStage` results are handled asynchronously; the GUI does not call `get()` or `join()` to wait for manual decisions.
+- Approval-client keeps requests displayed while a decision is in progress and removes them only after backend resolution through listener removal, successful result handling or snapshot reconciliation.
 - Approval-client acknowledges the pending delivery only after the outgoing manual decision publication is confirmed and not returned.
 - Approval-client publication failure leaves the request pending so the user can retry the decision.
-- Approval-client publication success followed by ACK failure is an uncertain at-least-once outcome and may create duplicate decision events after redelivery.
+- Approval-client publication success followed by ACK failure is an uncertain at-least-once outcome shown distinctly in the GUI and may create duplicate decision events after redelivery.
+- Approval-client unresolved requests remain unacknowledged and are requeued by RabbitMQ when the client shuts down and closes its consumer connection.
 - Approval-client does not claim exactly-once manual-decision behavior.
 - Malformed XML and integrity failures remain in the Watcher inbox under the current Watcher retry behavior.
 - Parser TCP service will use port `5000`.

@@ -16,7 +16,7 @@ import org.unibl.etf.invoice.approvalclient.model.PendingApprovalRequest;
 import org.unibl.etf.invoice.approvalclient.processing.ManualDecisionEventFactory;
 import org.unibl.etf.invoice.common.messaging.json.InvoiceEventJsonCodec;
 
-public class ApprovalClientBackend implements AutoCloseable {
+public class ApprovalClientBackend implements ApprovalClientOperations {
     private static final Logger LOGGER = LoggerFactory.getLogger(ApprovalClientBackend.class);
 
     private final RabbitMqManualDecisionPublisher publisher;
