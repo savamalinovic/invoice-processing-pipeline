@@ -95,6 +95,19 @@
 - Approval-client publication success followed by ACK failure is an uncertain at-least-once outcome shown distinctly in the GUI and may create duplicate decision events after redelivery.
 - Approval-client unresolved requests remain unacknowledged and are requeued by RabbitMQ when the client shuts down and closes its consumer connection.
 - Approval-client does not claim exactly-once manual-decision behavior.
+- Aggregator owns the complete REST-facing invoice state in Redis.
+- Aggregator persists `AggregatedInvoiceRecord` JSON records with `invoiceId`, full shared `Invoice`, lifecycle `status`, validation errors, reason, retry count, last message ID, last event timestamp, update timestamp and monotonically increasing version.
+- Aggregator complete invoice records use `invoice:{invoiceId}` by default and have no expiration.
+- Aggregator processed event markers use `invoice:event:{messageId}` by default, are written after committed CREATED, UPDATED, STALE or NO_CHANGE reductions, and have no expiration.
+- Aggregator lifecycle reads use sorted-set indexes: `invoices` for all invoices and `invoices:status:{STATUS}` for status-specific scans.
+- Aggregator sorted-set scores are incoming event epoch milliseconds and are used only for ordering, not monetary values.
+- Aggregator lifecycle reduction is deterministic and supports first observed events of `VALIDATED`, `REJECTED`, `ENRICHED`, `RETRY`, `FAILED`, `PENDING_APPROVAL` and `APPROVED`.
+- Aggregator transition table: `VALIDATED` may stay `VALIDATED` or move to `RETRY` or `ENRICHED`; `RETRY` may stay `RETRY` or move to `ENRICHED` or `FAILED`; `ENRICHED` may stay `ENRICHED` or move to `PENDING_APPROVAL` or `APPROVED`; `PENDING_APPROVAL` may stay `PENDING_APPROVAL` or move to `APPROVED` or `REJECTED`; `APPROVED`, `REJECTED` and `FAILED` may only stay in the same status.
+- Aggregator treats `APPROVED`, `REJECTED` and `FAILED` as terminal statuses and rejects regressions as STALE rather than throwing runtime exceptions.
+- Aggregator same-status events update only when the incoming event timestamp is strictly newer and material state changes; identical material state is NO_CHANGE and older material changes are STALE.
+- Aggregator Redis updates use optimistic WATCH/MULTI/EXEC transactions over the invoice record and exact event marker key so record JSON, event marker, all-invoice index and status indexes commit atomically.
+- Aggregator marks processed stale events so repeated stale redeliveries become duplicate checks rather than repeated reductions.
+- Aggregator idempotency is by event `messageId`, converting at-least-once input into idempotent state updates for the same event, but no exactly-once distributed guarantee is claimed.
 - Malformed XML and integrity failures remain in the Watcher inbox under the current Watcher retry behavior.
 - Parser TCP service will use port `5000`.
 - RMI registry will use port `1099`.

@@ -11,6 +11,7 @@ Implemented runnable services log to the console and to their own rolling file:
 - Enrichment: `${LOG_DIR:-logs}/enrichment-service.log`
 - Approval: `${LOG_DIR:-logs}/approval-service.log`
 - Approval client: `${LOG_DIR:-logs}/approval-client.log`
+- Aggregator: `${LOG_DIR:-logs}/aggregator-service.log`
 
 Rolling files use UTF-8, UTC timestamps, daily rollover, a 10 MB file size trigger, 14 days of retention and a 250 MB total archive cap. The default log directory is `logs/`; set `LOG_DIR` to override it. Set `LOG_LEVEL` to override the default production root level of `INFO`.
 
@@ -49,6 +50,8 @@ Enrichment logs startup, topology declaration, consumer registration, enrichment
 Approval logs startup, topology declaration, consumer registration, enriched invoice receipt, approval decision, confirmed `APPROVED`/`PENDING_APPROVAL` publication, source acknowledgment, malformed or incompatible deliveries, handler requeue decisions, mandatory returns and shutdown cleanup. Logs include `messageId`, `invoiceId`, `routingKey`, `status`, `retryCount` or `consumerTag` when available, without logging complete JSON, client email addresses, item lists or full invoice objects.
 
 Approval client logs JavaFX application startup, backend startup requests, backend connection success or failure, initial snapshot loading, listener dispatch, pending-list reconciliation, approve/reject submission, decision completion, uncertain settlement warnings and shutdown cleanup. Logs include `requestId`, `invoiceId`, `status`, `retryCount` or pending counts when available, without logging full invoices, item lists, client email addresses, complete rejection reasons, passwords or broker credentials.
+
+Aggregator logs Redis repository initialization and closure, created and updated invoice state, duplicate event markers, stale lifecycle events, no-change events, transaction retries, version changes and index updates. Logs include `messageId`, `invoiceId`, `status`, `retryCount` or retry attempt when available, without logging full invoices, validation-error contents, JSON records, client email addresses, item details, passwords or Redis credentials.
 
 Use parameterized logging instead of string concatenation:
 

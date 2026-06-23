@@ -17,7 +17,7 @@ RabbitMQ topology decisions are documented. Parser publishing is implemented, En
 | `enrichment-service` | Runnable enrichment workflow: consumes validated and retry-ready invoice events, calculates BAM totals using exchange rates, and publishes enriched, retry or failed events. |
 | `approval-service` | Runnable backend Approval workflow: consumes enriched invoices and publishes automatic approvals or pending-approval events. |
 | `approval-client` | JavaFX manual-approval client with a headless RabbitMQ backend for pending invoice decisions. |
-| `aggregator-service` | Aggregator service skeleton. |
+| `aggregator-service` | Aggregator state model, deterministic reducer and Redis repository; RabbitMQ and multicast are not connected yet. |
 | `monitor-client` | Monitor client skeleton. |
 | `rest-api-service` | REST API service skeleton. |
 | `invoice-generator` | Invoice generator skeleton. |
@@ -107,6 +107,14 @@ Approval-client unit coverage runs in the normal build. When RabbitMQ integratio
 
 ```bash
 ./mvnw -pl approval-client -Drabbitmq.integration.tests=true test
+```
+
+The Aggregator shared state model and Redis repository are implemented, but RabbitMQ consumption, UDP multicast and service startup wiring are still intentionally absent. Aggregated invoice records are stored as UTF-8 JSON at `invoice:{id}` by default, processed event markers use `invoice:event:{messageId}`, and lifecycle indexes are Redis sorted sets named `invoices` and `invoices:status:{STATUS}`. The reducer applies deterministic lifecycle transitions, treats `APPROVED`, `REJECTED` and `FAILED` as terminal statuses, marks stale processed events for idempotency, and updates record JSON plus indexes atomically through Redis optimistic transactions.
+
+Optional Aggregator Redis integration tests are skipped during normal builds. Run them only when Redis is available:
+
+```bash
+./mvnw -pl aggregator-service -Dredis.integration.tests=true test
 ```
 
 Watcher folder monitoring is implemented. It watches the configured inbox, also performs initial and periodic reconciliation scans, waits for XML files to become stable, sends each stable file through the Parser TCP client, and moves only matching `ACCEPTED` files to the configured processed folder.

@@ -40,6 +40,10 @@
 - Tests must use unique Redis prefixes and exact-key cleanup.
 - Redis credentials must come from external configuration and must never be logged.
 - Redis infrastructure failures must remain distinct from business outcomes.
+- Aggregator state changes must be idempotent by exact event message ID.
+- Aggregator Redis record and index changes must be updated atomically.
+- Terminal invoice statuses must not regress to earlier lifecycle states.
+- REST-facing Redis access must use maintained indexes rather than `KEYS`.
 - Use SLF4J, not `System.out`, `System.err` or `java.util.logging`, in production service code.
 - Logback is the runtime logging provider.
 - Each running service logs to console and its own rolling file.
