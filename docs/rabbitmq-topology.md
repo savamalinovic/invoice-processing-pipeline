@@ -1,6 +1,6 @@
 # RabbitMQ Topology
 
-This project uses RabbitMQ with the native Java AMQP 0-9-1 client. Parser-side publishing is implemented, while consumers and full workflow orchestration will be implemented in later steps.
+This project uses RabbitMQ with the native Java AMQP 0-9-1 client. Parser-side publishing is implemented, and Enrichment now has the consumer transport foundation for validated invoices. Full workflow orchestration will be implemented in later steps.
 
 ## Infrastructure
 
@@ -61,6 +61,14 @@ Consuming services own and declare their durable queues and bindings. Consumers 
 Publisher confirms and mandatory returns solve different problems. Publisher confirms show whether the broker accepted the publish; mandatory returns show that a mandatory message could not be routed to any queue. The publisher checks both and does not retry automatically.
 
 Parser waits for broker confirmation before a later complete Parser workflow may send `ACCEPTED` back to Watcher.
+
+## Enrichment Validated Consumer
+
+Enrichment owns and idempotently declares the durable `q.enrichment.validated` queue, then binds it to `invoices.events` with the `invoices.validated` routing key. The consumer uses manual acknowledgments and only acknowledges a delivery after the injected handler returns successfully.
+
+Malformed JSON, incompatible routing keys, wrong event statuses, missing invoices and missing message IDs are rejected without requeue because immediate redelivery would repeat the same failure. Handler-declared permanent failures are also rejected without requeue. Handler-declared temporary failures can use immediate requeue, but expected future rate-API failures must use the delayed retry topology instead of repeated immediate redelivery.
+
+The consumer uses one long-lived connection and one channel per configured consumer registration. Each channel has finite configurable prefetch, so maximum in-flight work is approximately `consumer count * prefetch`, depending on broker scheduling.
 
 ## Connection Model
 

@@ -40,6 +40,14 @@
 - No exactly-once guarantee is claimed for Parser processing.
 - Parser returns `ACCEPTED` only after confirmed and routable RabbitMQ publication, or when an invoice is a previously registered duplicate.
 - Parser returns `REJECTED` for integrity failure, malformed XML, missing invoice ID, Redis failure, Validator infrastructure failure and RabbitMQ publication failure.
+- Enrichment consumer transport uses one long-lived RabbitMQ connection.
+- Each configured Enrichment consumer uses its own RabbitMQ channel and one consumer registration.
+- Enrichment consumer uses manual acknowledgments and finite externally configurable prefetch.
+- Enrichment acknowledges `invoices.validated` deliveries only after the injected handler succeeds.
+- Enrichment permanently rejects malformed JSON, incompatible routing keys, incompatible statuses, missing invoices and missing message IDs without requeue.
+- Enrichment handler failures explicitly decide immediate requeue with `InvoiceEventHandlingException`.
+- Expected future exchange-rate API failures must use delayed retry topology instead of immediate requeue loops.
+- Enrichment business logic remains separate from the RabbitMQ transport foundation.
 - Malformed XML and integrity failures remain in the Watcher inbox under the current Watcher retry behavior.
 - Parser TCP service will use port `5000`.
 - RMI registry will use port `1099`.

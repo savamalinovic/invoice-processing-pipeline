@@ -4,7 +4,7 @@ University Java project skeleton for an invoice processing system built as a Mav
 
 Most service business logic has not been implemented yet. The current repository contains the initial module structure, minimal runnable entry points, the shared domain model, shared InvoiceEvent JSON contract, SHA-256 utility and TCP frame codecs in `common`, the connected Parser invoice-processing workflow, Watcher folder monitoring and TCP delivery, local validator business rules, Java RMI exposure for the Validator service, and a Parser-side RMI client.
 
-RabbitMQ topology decisions are documented. Parser publishing is implemented, but MQ consumers have not been implemented yet.
+RabbitMQ topology decisions are documented. Parser publishing is implemented, and Enrichment now has the consumer transport foundation for validated invoices. Business enrichment is not connected yet.
 
 ## Modules
 
@@ -14,7 +14,7 @@ RabbitMQ topology decisions are documented. Parser publishing is implemented, bu
 | `watcher-service` | Folder-monitoring workflow that buffers XML invoice files, sends stable files to Parser over TCP, and moves accepted files to processed storage. |
 | `parser-service` | Complete Parser workflow: TCP intake, SHA-256 check, secure XML parsing, Redis duplicate registration, Validator RMI call, and confirmed RabbitMQ publication. |
 | `validator-service` | Local invoice validation rules exposed through Java RMI. |
-| `enrichment-service` | Enrichment service skeleton. |
+| `enrichment-service` | RabbitMQ consumer foundation for validated invoices; enrichment business logic is not implemented yet. |
 | `approval-service` | Approval service skeleton. |
 | `approval-client` | Approval client skeleton. |
 | `aggregator-service` | Aggregator service skeleton. |
@@ -51,7 +51,9 @@ The shared `InvoiceEvent` JSON contract is implemented in `common`. Parser publi
 
 Valid invoices and business-invalid invoices both receive `ACCEPTED` after confirmed, routable RabbitMQ publication. Business-invalid invoices are published to `invoices.rejected`. Duplicate invoices are discarded and also receive `ACCEPTED`. Infrastructure failures, malformed XML and integrity failures receive `REJECTED`.
 
-Because mandatory publishing is enabled, RabbitMQ queues must already be bound for `invoices.validated` and `invoices.rejected` before Parser can successfully publish those events. Parser does not declare downstream consumer queues and no downstream consumers are implemented yet.
+Because mandatory publishing is enabled, RabbitMQ queues must already be bound for `invoices.validated` and `invoices.rejected` before Parser can successfully publish those events. Parser does not declare downstream consumer queues.
+
+The Enrichment consumer transport owns and declares the durable `q.enrichment.validated` queue, binds it to `invoices.events` with `invoices.validated`, consumes with manual acknowledgments, and acknowledges only after its injected handler succeeds. Malformed or incompatible messages are rejected without requeue. Prefetch and consumer count are externally configurable through `enrichment.properties`, bounding in-flight work at approximately `consumer count * prefetch`. The runnable `EnrichmentApplication` remains a skeleton and does not start the consumer until real enrichment business logic is added.
 
 Optional real-Redis integration tests are skipped during normal builds. Run them only when a Redis server is available:
 
@@ -67,6 +69,12 @@ Optional RabbitMQ integration tests are skipped during normal builds. Run them o
 ./mvnw -pl parser-service -Drabbitmq.integration.tests=true test
 ```
 
+The Enrichment service also has optional RabbitMQ integration tests that use unique test queues and exchanges:
+
+```bash
+./mvnw -pl enrichment-service -Drabbitmq.integration.tests=true test
+```
+
 Watcher folder monitoring is implemented. It watches the configured inbox, also performs initial and periodic reconciliation scans, waits for XML files to become stable, sends each stable file through the Parser TCP client, and moves only matching `ACCEPTED` files to the configured processed folder.
 
 Rejected, oversized, unstable, unreadable, communication-failed, or move-failed files remain in the inbox and are retried by later reconciliation scans after the configured retry delay. Delivery is currently at least once: if Parser accepts a file but the local move fails, Watcher will retry it later. Future duplicate protection belongs in Redis/idempotency logic.
@@ -75,10 +83,10 @@ Rejected, oversized, unstable, unreadable, communication-failed, or move-failed 
 
 The project messaging decision uses RabbitMQ through the native Java AMQP 0-9-1 client. The planned local broker settings are AMQP port `5672`, management UI port `15672`, and virtual host `/invoice-processing`.
 
-RabbitMQ topology is designed in [docs/rabbitmq-topology.md](docs/rabbitmq-topology.md). Parser publishing is implemented; RabbitMQ consumers are not implemented yet, and no broker password is stored in this repository.
+RabbitMQ topology is designed in [docs/rabbitmq-topology.md](docs/rabbitmq-topology.md). Parser publishing and the Enrichment validated-invoice consumer transport are implemented; no broker password is stored in this repository.
 
 ## Logging
 
-SLF4J and Logback are configured for implemented Watcher, Parser and Validator components. They log to the console and rolling service-specific files under `logs/` by default.
+SLF4J and Logback are configured for implemented Watcher, Parser, Validator and Enrichment components. They log to the console and rolling service-specific files under `logs/` by default.
 
 `LOG_DIR` overrides the log directory, and `LOG_LEVEL` overrides the default `INFO` production level. Future runnable services will adopt the same logging setup as they are implemented.

@@ -8,6 +8,7 @@ Implemented runnable services log to the console and to their own rolling file:
 
 - Parser: `${LOG_DIR:-logs}/parser-service.log`
 - Validator: `${LOG_DIR:-logs}/validator-service.log`
+- Enrichment: `${LOG_DIR:-logs}/enrichment-service.log`
 
 Rolling files use UTF-8, UTC timestamps, daily rollover, a 10 MB file size trigger, 14 days of retention and a 250 MB total archive cap. The default log directory is `logs/`; set `LOG_DIR` to override it. Set `LOG_LEVEL` to override the default production root level of `INFO`.
 
@@ -40,6 +41,8 @@ Parser processing uses these event names for major state transitions:
 - `PUBLICATION_CONFIRMED`
 - `PROCESSING_COMPLETED`
 - `COMPENSATING_CLEANUP`
+
+Enrichment consumer transport logs startup, topology declaration, consumer registration, successful handling and acknowledgment, malformed or incompatible deliveries, handler requeue decisions, and shutdown cleanup. Logs include `messageId`, `invoiceId`, `routingKey` or `consumerTag` when available, without logging complete JSON or full invoice objects.
 
 Use parameterized logging instead of string concatenation:
 
