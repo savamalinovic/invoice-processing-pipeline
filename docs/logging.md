@@ -14,6 +14,7 @@ Implemented runnable services log to the console and to their own rolling file:
 - Aggregator: `${LOG_DIR:-logs}/aggregator-service.log`
 - Monitor client: `${LOG_DIR:-logs}/monitor-client.log`
 - REST API: `${LOG_DIR:-logs}/rest-api-service.log`
+- Invoice Generator: `${LOG_DIR:-logs}/invoice-generator.log`
 
 Rolling files use UTF-8, UTC timestamps, daily rollover, a 10 MB file size trigger, 14 days of retention and a 250 MB total archive cap. The default log directory is `logs/`; set `LOG_DIR` to override it. Set `LOG_LEVEL` to override the default production root level of `INFO`.
 
@@ -58,6 +59,8 @@ Aggregator logs RabbitMQ startup, connection establishment, queue and binding de
 Monitor client logs JavaFX startup, configuration loading, receiver startup, socket binding, multicast group joins, receiver thread startup, valid approved notification receipt, malformed datagrams, duplicate suppression, table trimming, receiver failures and shutdown cleanup. Logs include `invoiceId`, `status`, `totalBAM`, datagram byte length, source address or multicast endpoint when available, without logging complete notification JSON, full invoices, client email addresses, JIB values, passwords or credentials.
 
 REST API logs startup, Redis query repository initialization, HTTP binding, safe access records, invoice list counts, invoice lookup outcomes, statistics calculation and shutdown. It logs route categories instead of raw JIB paths, and never logs complete invoice JSON, Redis passwords, client email addresses or stack traces in API responses.
+
+Invoice Generator logs configuration loading, generation start, scenario-count summaries, staging completion, publication start and completion, manifest publication and final results. Per-file generation and release details are DEBUG only. It logs target collisions, XML generation failures, manifest failures and partial publication at ERROR, without logging complete XML, full invoices, client email addresses or item lists.
 
 Use parameterized logging instead of string concatenation:
 

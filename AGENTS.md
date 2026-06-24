@@ -91,5 +91,11 @@
 - Monitor history and duplicate tracking must be bounded.
 - Several Monitor instances must be able to bind the multicast port where the operating system supports it.
 - Prefer clear code suitable for explanation at a university defense.
+- Generated invoice datasets must contain at least 100 unique invoice IDs.
+- Input XML files generated for Watcher must be atomically published into the inbox after complete staging.
+- Invoice generator money calculations must use `BigDecimal`, not floating-point arithmetic.
+- Deterministic invoice generation must use a configurable seed and supplied `Clock`.
+- Duplicate invoice fixtures must not be counted as unique invoices.
+- The invoice generator must never broadly delete or wildcard-clean the Watcher inbox.
 - Run the complete Maven build after every change.
 - Summarize changed files and verification results.

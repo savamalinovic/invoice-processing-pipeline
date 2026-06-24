@@ -20,7 +20,7 @@ RabbitMQ topology decisions are documented. Parser publishing is implemented, En
 | `aggregator-service` | Runnable lifecycle aggregator: consumes RabbitMQ invoice events, applies the deterministic reducer, persists Redis records, indexes and approved-client summaries, and sends best-effort UDP multicast notifications for new approvals. |
 | `monitor-client` | JavaFX monitor client that receives approved-invoice UDP multicast notifications. |
 | `rest-api-service` | Read-only Redis-backed REST API over Aggregator projections. |
-| `invoice-generator` | Invoice generator skeleton. |
+| `invoice-generator` | Offline deterministic XML invoice generator for defense/demo datasets. |
 
 ## Prerequisites
 
@@ -191,6 +191,33 @@ Optional REST Redis tests are skipped during normal builds. Run them only when R
 
 ```bash
 ./mvnw -pl rest-api-service -Dredis.integration.tests=true test
+```
+
+## Invoice Generator
+
+The `invoice-generator` module creates a deterministic XML dataset for the Watcher inbox without starting or contacting Watcher, Parser, RabbitMQ, Redis, REST or the exchange-rate API. It writes complete files to a staging directory first, then publishes them into the output directory with atomic moves where the filesystem supports them.
+
+Defaults in `invoice-generator.properties` generate 100 unique invoice IDs plus 5 duplicate-ID files and 2 malformed XML files, for 107 files total. The unique invoices are distributed as 55 expected automatic approvals, 25 expected manual-approval cases and 20 Validator-invalid cases. Duplicate and malformed files are extra fixtures and do not count toward the 100 unique invoices.
+
+The default output directory is the Watcher default inbox, `/invoices/inbox`. The default staging directory is `/invoices/generator-staging`, and the default manifest is `/invoices/generated-invoices-manifest.csv`. All generator properties can be overridden with identical-name system properties, so local smoke runs should normally target temporary directories:
+
+```bash
+./mvnw -pl invoice-generator exec \
+  -Dgenerator.output.directory=/tmp/invoices/inbox \
+  -Dgenerator.staging.directory=/tmp/invoices/generator-staging \
+  -Dgenerator.manifest.path=/tmp/invoices/generated-invoices-manifest.csv
+```
+
+The default seed is `202605`. With the same seed, clock date and configuration, the generator produces the same invoice IDs, file order, scenario order, client data, amounts, currencies, dates and manifest rows. The generator uses exact `BigDecimal` arithmetic for money and writes only the Parser input XML fields: `id`, `client`, `date`, `currency` and `items`.
+
+Release modes are `BURST` and `PACED`. `BURST` stages the whole dataset first and then releases files sequentially as fast as possible. `PACED` releases sequentially with `generator.release.delay.ms` between files. The manifest CSV contains one row per generated file with `sequence`, `fileName`, `invoiceId`, `scenario`, `uniqueInvoice`, `duplicateOf`, `expectedParserResult`, `expectedValidatorResult`, `expectedApprovalPath`, `currency`, `sourceTotal` and `notes`, plus commented summary rows.
+
+By default `generator.overwrite=false`, so any existing planned output XML file or manifest causes a preflight failure before publication. With overwrite enabled, only exact filenames in the current generation plan are replaced; unrelated inbox files are left alone.
+
+Optional compatibility tests instantiate the real Parser XML parser and Validator implementation without starting network services:
+
+```bash
+./mvnw -pl invoice-generator -Dgenerator.compatibility.tests=true test
 ```
 
 Watcher folder monitoring is implemented. It watches the configured inbox, also performs initial and periodic reconciliation scans, waits for XML files to become stable, sends each stable file through the Parser TCP client, and moves only matching `ACCEPTED` files to the configured processed folder.

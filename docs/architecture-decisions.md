@@ -149,6 +149,15 @@
 - REST API separates Redis repository, query service and Jersey resource responsibilities.
 - REST API maps invalid requests to JSON `400`, missing resources to JSON `404`, unavailable Redis to JSON `503`, corrupt Redis projection data to JSON `500` and unexpected failures to safe JSON `500`.
 - REST API startup order is configuration, shared aggregate JSON codec, Redis query repository, query service and embedded Grizzly HTTP server; shutdown closes HTTP before Redis.
+- Invoice Generator is an offline deterministic dataset generator and does not start or contact Watcher, Parser, RabbitMQ, Redis, REST or the exchange-rate API.
+- Invoice Generator creates at least 100 unique invoice IDs by default, with default scenario counts of 55 automatic-approval candidates, 25 pending-approval candidates and 20 Validator-invalid invoices.
+- Invoice Generator duplicate-ID files and malformed XML files are extra fixtures and do not count toward the unique-invoice requirement.
+- Invoice Generator uses exact `BigDecimal` arithmetic for source totals and never uses floating-point money calculations.
+- Invoice Generator determinism is based on a configurable seed and supplied `Clock`; the same configuration, seed and clock date produce the same file order, IDs, invoice data and manifest rows.
+- Invoice Generator writes complete XML files into staging before publishing them into the Watcher inbox, and uses atomic moves where the filesystem supports them so Watcher does not observe partial XML.
+- Invoice Generator burst mode safely stresses Watcher by staging the full dataset before sequential release into the inbox.
+- Invoice Generator manifest rows are the expected-outcome source for generated unique, duplicate and malformed files.
+- Invoice Generator does not call a live exchange-rate API; foreign-currency approval expectations are conditional on healthy enrichment and ordinary positive exchange rates.
 - UDP multicast will use group `239.0.0.1` and port `4446`.
 - TCP frame format:
 
