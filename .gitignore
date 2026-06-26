@@ -19,12 +19,17 @@ target/
 *.log.gz
 logs/
 
+# Python caches
+__pycache__/
+*.py[cod]
+
 # Environment files
 .env
 .env.*
 !.env.example
 
 # Generated runtime data
+.run/
 data/
 runtime/
 tmp/

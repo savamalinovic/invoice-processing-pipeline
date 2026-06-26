@@ -99,3 +99,14 @@
 - The invoice generator must never broadly delete or wildcard-clean the Watcher inbox.
 - Run the complete Maven build after every change.
 - Summarize changed files and verification results.
+
+## Demo Tooling Rules
+
+- Demo scripts must not persist credentials in run.env, PID files, logs or generated configuration.
+- Full demo startup must start downstream consumers before upstream producers.
+- Approval Client and Monitor must start before invoice generation for a full GUI demo.
+- End-to-end verification must use generator manifest `uniqueInvoice` metadata as the source of truth.
+- Live Redis, RabbitMQ, GUI and internet-dependent demo verification must remain opt-in and outside normal Maven verification.
+- Shutdown scripts must signal only PID-owned project processes and must not use broad Java process killing.
+- Verification must distinguish reliable RabbitMQ/Redis/REST state from best-effort UDP multicast observations.
+- Demo tooling must not broadly delete Redis data, RabbitMQ queues or RabbitMQ exchanges.

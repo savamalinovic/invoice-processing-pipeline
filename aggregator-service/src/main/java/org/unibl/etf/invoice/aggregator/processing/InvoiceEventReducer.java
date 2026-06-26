@@ -15,11 +15,13 @@ import org.slf4j.LoggerFactory;
 import org.unibl.etf.invoice.common.aggregation.AggregatedInvoiceRecord;
 import org.unibl.etf.invoice.common.messaging.InvoiceEvent;
 import org.unibl.etf.invoice.common.messaging.InvoiceStatus;
+import org.unibl.etf.invoice.common.messaging.RabbitMqTopology;
 import org.unibl.etf.invoice.common.model.Invoice;
 
 public class InvoiceEventReducer {
     private static final Logger LOGGER = LoggerFactory.getLogger(InvoiceEventReducer.class);
-    private static final Map<InvoiceStatus, Set<InvoiceStatus>> ALLOWED_TRANSITIONS = allowedTransitions();
+    private static final Map<InvoiceStatus, Set<InvoiceStatus>> DIRECT_TRANSITIONS = directTransitions();
+    private static final Map<InvoiceStatus, Set<InvoiceStatus>> ACCEPTED_TRANSITIONS = acceptedTransitions();
     private static final Set<InvoiceStatus> TERMINAL_STATUSES = EnumSet.of(
             InvoiceStatus.APPROVED,
             InvoiceStatus.REJECTED,
@@ -48,6 +50,7 @@ public class InvoiceEventReducer {
         validateCurrentRecord(previous, event.invoiceId());
         InvoiceStatus currentStatus = previous.getStatus();
         if (!isAllowedTransition(currentStatus, event.status())) {
+            logStaleTransition(previous, event, "lifecycle-regression-or-incompatible-transition");
             LOGGER.debug("Aggregation transition decision invoiceId={} fromStatus={} toStatus={} outcome=STALE",
                     event.invoiceId(),
                     currentStatus,
@@ -75,6 +78,7 @@ public class InvoiceEventReducer {
             String updatedAt) {
         Instant previousTimestamp = Instant.parse(previous.getLastEventTimestamp());
         if (event.timestamp().isBefore(previousTimestamp)) {
+            logStaleTransition(previous, event, "older-event-timestamp");
             LOGGER.debug("Aggregation same-status decision invoiceId={} status={} outcome=STALE",
                     event.invoiceId(),
                     event.status());
@@ -91,6 +95,7 @@ public class InvoiceEventReducer {
         }
 
         if (!event.timestamp().isAfter(previousTimestamp)) {
+            logStaleTransition(previous, event, "same-timestamp-material-change");
             LOGGER.debug("Aggregation same-status decision invoiceId={} status={} outcome=STALE",
                     event.invoiceId(),
                     event.status());
@@ -135,7 +140,7 @@ public class InvoiceEventReducer {
         String eventTimestamp = normalizeRequired(incoming.getEventTimestamp(), "eventTimestamp");
         Instant timestamp = parseTimestamp(eventTimestamp);
         InvoiceStatus status = incoming.getStatus();
-        if (status == null || !ALLOWED_TRANSITIONS.containsKey(status)) {
+        if (status == null || !DIRECT_TRANSITIONS.containsKey(status)) {
             throw new InvoiceAggregationException("incoming status is not supported");
         }
         Invoice invoice = incoming.getInvoice();
@@ -167,7 +172,7 @@ public class InvoiceEventReducer {
         if (!currentInvoiceId.equals(incomingInvoiceId)) {
             throw new InvoiceAggregationException("incoming invoice ID does not match current record", true);
         }
-        if (current.getStatus() == null || !ALLOWED_TRANSITIONS.containsKey(current.getStatus())) {
+        if (current.getStatus() == null || !DIRECT_TRANSITIONS.containsKey(current.getStatus())) {
             throw new InvoiceAggregationException("current status is not supported", false);
         }
         if (current.getVersion() <= 0) {
@@ -196,8 +201,33 @@ public class InvoiceEventReducer {
         if (TERMINAL_STATUSES.contains(current) && current != incoming) {
             return false;
         }
-        Set<InvoiceStatus> allowed = ALLOWED_TRANSITIONS.get(current);
+        Set<InvoiceStatus> allowed = ACCEPTED_TRANSITIONS.get(current);
         return allowed != null && allowed.contains(incoming);
+    }
+
+    private static void logStaleTransition(
+            AggregatedInvoiceRecord previous,
+            ValidEvent event,
+            String reason) {
+        LOGGER.warn(
+                "Stale or regressive aggregation event rejected invoiceId={} currentStatus={} incomingStatus={} routingKey={} reason={}",
+                event.invoiceId(),
+                previous.getStatus(),
+                event.status(),
+                routingKeyFor(event.status()),
+                reason);
+    }
+
+    private static String routingKeyFor(InvoiceStatus status) {
+        return switch (status) {
+            case VALIDATED -> RabbitMqTopology.ROUTING_VALIDATED;
+            case REJECTED -> RabbitMqTopology.ROUTING_REJECTED;
+            case ENRICHED -> RabbitMqTopology.ROUTING_ENRICHED;
+            case RETRY -> RabbitMqTopology.ROUTING_RETRY;
+            case FAILED -> RabbitMqTopology.ROUTING_FAILED;
+            case PENDING_APPROVAL -> RabbitMqTopology.ROUTING_PENDING_APPROVAL;
+            case APPROVED -> RabbitMqTopology.ROUTING_APPROVED;
+        };
     }
 
     private static String normalizeRequired(String value, String name) throws InvoiceAggregationException {
@@ -211,7 +241,7 @@ public class InvoiceEventReducer {
         return normalized;
     }
 
-    private static Map<InvoiceStatus, Set<InvoiceStatus>> allowedTransitions() {
+    private static Map<InvoiceStatus, Set<InvoiceStatus>> directTransitions() {
         Map<InvoiceStatus, Set<InvoiceStatus>> transitions = new EnumMap<>(InvoiceStatus.class);
         transitions.put(InvoiceStatus.VALIDATED, EnumSet.of(
                 InvoiceStatus.VALIDATED,
@@ -233,6 +263,25 @@ public class InvoiceEventReducer {
         transitions.put(InvoiceStatus.REJECTED, EnumSet.of(InvoiceStatus.REJECTED));
         transitions.put(InvoiceStatus.FAILED, EnumSet.of(InvoiceStatus.FAILED));
         return Map.copyOf(transitions);
+    }
+
+    private static Map<InvoiceStatus, Set<InvoiceStatus>> acceptedTransitions() {
+        Map<InvoiceStatus, Set<InvoiceStatus>> transitions = new EnumMap<>(InvoiceStatus.class);
+        for (InvoiceStatus status : DIRECT_TRANSITIONS.keySet()) {
+            EnumSet<InvoiceStatus> reachable = EnumSet.noneOf(InvoiceStatus.class);
+            collectReachable(status, reachable);
+            transitions.put(status, Set.copyOf(reachable));
+        }
+        return Map.copyOf(transitions);
+    }
+
+    private static void collectReachable(InvoiceStatus status, EnumSet<InvoiceStatus> reachable) {
+        if (!reachable.add(status)) {
+            return;
+        }
+        for (InvoiceStatus next : DIRECT_TRANSITIONS.getOrDefault(status, Set.of())) {
+            collectReachable(next, reachable);
+        }
     }
 
     private record ValidEvent(

@@ -17,6 +17,12 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 
@@ -32,6 +38,7 @@ class InvoiceEventReducerTest {
     private static final Clock FIXED_CLOCK = Clock.fixed(
             Instant.parse("2026-06-22T12:30:00Z"),
             ZoneOffset.UTC);
+    private static final long WAIT_SECONDS = 5L;
 
     private final InvoiceEventReducer reducer = new InvoiceEventReducer(FIXED_CLOCK);
 
@@ -80,22 +87,50 @@ class InvoiceEventReducerTest {
     }
 
     @Test
-    void terminalStatusesCannotRegress() throws Exception {
+    void enrichedCannotOverwritePendingApproval() throws Exception {
+        AggregatedInvoiceRecord pending = current(InvoiceStatus.PENDING_APPROVAL, "2026-06-22T12:10:00Z", 3L);
+
+        AggregationResult result = reducer.reduce(
+                pending,
+                event(InvoiceStatus.ENRICHED, "msg-enriched", "2026-06-22T12:15:00Z"));
+
+        assertEquals(AggregationOutcome.STALE, result.getOutcome());
+        assertEquals(InvoiceStatus.PENDING_APPROVAL, result.getCurrentRecord().getStatus());
+    }
+
+    @Test
+    void validatedCannotOverwriteEnriched() throws Exception {
+        AggregatedInvoiceRecord enriched = current(InvoiceStatus.ENRICHED, "2026-06-22T12:10:00Z", 3L);
+
+        AggregationResult result = reducer.reduce(
+                enriched,
+                event(InvoiceStatus.VALIDATED, "msg-validated", "2026-06-22T12:15:00Z"));
+
+        assertEquals(AggregationOutcome.STALE, result.getOutcome());
+        assertEquals(InvoiceStatus.ENRICHED, result.getCurrentRecord().getStatus());
+    }
+
+    @Test
+    void nonTerminalStatusesCannotOverwriteTerminalStatuses() throws Exception {
         for (InvoiceStatus terminalStatus : List.of(
                 InvoiceStatus.APPROVED,
                 InvoiceStatus.REJECTED,
                 InvoiceStatus.FAILED)) {
-            AggregatedInvoiceRecord terminal = current(terminalStatus, "2026-06-22T12:00:00Z", 3L);
-            InvoiceStatus attempted = terminalStatus == InvoiceStatus.APPROVED
-                    ? InvoiceStatus.REJECTED
-                    : InvoiceStatus.VALIDATED;
+            for (InvoiceStatus attempted : List.of(
+                    InvoiceStatus.VALIDATED,
+                    InvoiceStatus.RETRY,
+                    InvoiceStatus.ENRICHED,
+                    InvoiceStatus.PENDING_APPROVAL)) {
+                AggregatedInvoiceRecord terminal = current(terminalStatus, "2026-06-22T12:00:00Z", 3L);
 
-            AggregationResult result = reducer.reduce(
-                    terminal,
-                    event(attempted, "msg-terminal-" + terminalStatus, "2026-06-22T12:10:00Z"));
+                AggregationResult result = reducer.reduce(
+                        terminal,
+                        event(attempted, "msg-terminal-" + terminalStatus + "-" + attempted,
+                                "2026-06-22T12:10:00Z"));
 
-            assertEquals(AggregationOutcome.STALE, result.getOutcome());
-            assertEquals(terminalStatus, result.getCurrentRecord().getStatus());
+                assertEquals(AggregationOutcome.STALE, result.getOutcome());
+                assertEquals(terminalStatus, result.getCurrentRecord().getStatus());
+            }
         }
     }
 
@@ -114,6 +149,33 @@ class InvoiceEventReducerTest {
         assertEquals(InvoiceStatus.APPROVED, approved.getCurrentRecord().getStatus());
         assertEquals(AggregationOutcome.UPDATED, rejected.getOutcome());
         assertEquals(InvoiceStatus.REJECTED, rejected.getCurrentRecord().getStatus());
+    }
+
+    @Test
+    void reachableDownstreamTransitionsCanSkipUncommittedIntermediateStates() throws Exception {
+        AggregatedInvoiceRecord validated = current(InvoiceStatus.VALIDATED, "2026-06-22T12:00:00Z", 1L);
+
+        AggregationResult pending = reducer.reduce(
+                validated,
+                event(InvoiceStatus.PENDING_APPROVAL, "msg-pending", "2026-06-22T12:10:00Z"));
+        AggregationResult failed = reducer.reduce(
+                validated,
+                event(InvoiceStatus.FAILED, "msg-failed", "2026-06-22T12:10:00Z"));
+
+        assertEquals(AggregationOutcome.UPDATED, pending.getOutcome());
+        assertEquals(InvoiceStatus.PENDING_APPROVAL, pending.getCurrentRecord().getStatus());
+        assertEquals(AggregationOutcome.UPDATED, failed.getOutcome());
+        assertEquals(InvoiceStatus.FAILED, failed.getCurrentRecord().getStatus());
+    }
+
+    @Test
+    void concurrentEnrichedAndPendingApprovalFinalizePendingWhenPendingCompletesFirst() throws Exception {
+        assertConcurrentEnrichedAndPendingApprovalFinalState(InvoiceStatus.PENDING_APPROVAL);
+    }
+
+    @Test
+    void concurrentEnrichedAndPendingApprovalFinalizePendingWhenEnrichedCompletesFirst() throws Exception {
+        assertConcurrentEnrichedAndPendingApprovalFinalState(InvoiceStatus.ENRICHED);
     }
 
     @Test
@@ -166,6 +228,19 @@ class InvoiceEventReducerTest {
 
         assertEquals(AggregationOutcome.NO_CHANGE, result.getOutcome());
         assertEquals(3L, result.getCurrentRecord().getVersion());
+        assertEquals(current, result.getCurrentRecord());
+    }
+
+    @Test
+    void duplicateEventAlreadyRepresentedByCurrentRecordIsIdempotent() throws Exception {
+        AggregatedInvoiceRecord current = current(InvoiceStatus.VALIDATED, "2026-06-22T12:00:00Z", 1L);
+
+        AggregationResult result = reducer.reduce(
+                current,
+                event(InvoiceStatus.VALIDATED, "msg-current", "2026-06-22T12:00:00Z"));
+
+        assertEquals(AggregationOutcome.NO_CHANGE, result.getOutcome());
+        assertEquals(1L, result.getCurrentRecord().getVersion());
         assertEquals(current, result.getCurrentRecord());
     }
 
@@ -240,13 +315,21 @@ class InvoiceEventReducerTest {
         Map<InvoiceStatus, Set<InvoiceStatus>> transitions = new EnumMap<>(InvoiceStatus.class);
         transitions.put(InvoiceStatus.VALIDATED, EnumSet.of(InvoiceStatus.VALIDATED,
                 InvoiceStatus.RETRY,
-                InvoiceStatus.ENRICHED));
+                InvoiceStatus.ENRICHED,
+                InvoiceStatus.FAILED,
+                InvoiceStatus.PENDING_APPROVAL,
+                InvoiceStatus.APPROVED,
+                InvoiceStatus.REJECTED));
         transitions.put(InvoiceStatus.RETRY, EnumSet.of(InvoiceStatus.RETRY,
                 InvoiceStatus.ENRICHED,
-                InvoiceStatus.FAILED));
+                InvoiceStatus.FAILED,
+                InvoiceStatus.PENDING_APPROVAL,
+                InvoiceStatus.APPROVED,
+                InvoiceStatus.REJECTED));
         transitions.put(InvoiceStatus.ENRICHED, EnumSet.of(InvoiceStatus.ENRICHED,
                 InvoiceStatus.PENDING_APPROVAL,
-                InvoiceStatus.APPROVED));
+                InvoiceStatus.APPROVED,
+                InvoiceStatus.REJECTED));
         transitions.put(InvoiceStatus.PENDING_APPROVAL, EnumSet.of(InvoiceStatus.PENDING_APPROVAL,
                 InvoiceStatus.APPROVED,
                 InvoiceStatus.REJECTED));
@@ -254,6 +337,66 @@ class InvoiceEventReducerTest {
         transitions.put(InvoiceStatus.REJECTED, EnumSet.of(InvoiceStatus.REJECTED));
         transitions.put(InvoiceStatus.FAILED, EnumSet.of(InvoiceStatus.FAILED));
         return transitions;
+    }
+
+    private void assertConcurrentEnrichedAndPendingApprovalFinalState(InvoiceStatus firstToCommit)
+            throws Exception {
+        AtomicReference<AggregatedInvoiceRecord> state = new AtomicReference<>(
+                current(InvoiceStatus.VALIDATED, "2026-06-22T12:00:00Z", 1L));
+        CountDownLatch bothReadInitialState = new CountDownLatch(2);
+        CountDownLatch firstCommitted = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<AggregationOutcome> enriched = executor.submit(() -> applyWithOptimisticRetry(
+                    state,
+                    event(InvoiceStatus.ENRICHED, "msg-enriched", "2026-06-22T12:05:00Z"),
+                    firstToCommit,
+                    bothReadInitialState,
+                    firstCommitted));
+            Future<AggregationOutcome> pending = executor.submit(() -> applyWithOptimisticRetry(
+                    state,
+                    event(InvoiceStatus.PENDING_APPROVAL, "msg-pending", "2026-06-22T12:10:00Z"),
+                    firstToCommit,
+                    bothReadInitialState,
+                    firstCommitted));
+
+            assertTrue(EnumSet.of(AggregationOutcome.UPDATED, AggregationOutcome.STALE)
+                    .contains(enriched.get(WAIT_SECONDS, TimeUnit.SECONDS)));
+            assertEquals(AggregationOutcome.UPDATED, pending.get(WAIT_SECONDS, TimeUnit.SECONDS));
+            assertEquals(InvoiceStatus.PENDING_APPROVAL, state.get().getStatus());
+        } finally {
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(WAIT_SECONDS, TimeUnit.SECONDS));
+        }
+    }
+
+    private AggregationOutcome applyWithOptimisticRetry(
+            AtomicReference<AggregatedInvoiceRecord> state,
+            InvoiceEvent event,
+            InvoiceStatus firstToCommit,
+            CountDownLatch bothReadInitialState,
+            CountDownLatch firstCommitted) throws Exception {
+        AggregatedInvoiceRecord observed = state.get();
+        bothReadInitialState.countDown();
+        assertTrue(bothReadInitialState.await(WAIT_SECONDS, TimeUnit.SECONDS));
+
+        if (event.getStatus() == firstToCommit) {
+            AggregationResult firstResult = reducer.reduce(observed, event);
+            state.set(firstResult.getCurrentRecord());
+            firstCommitted.countDown();
+            return firstResult.getOutcome();
+        }
+
+        assertTrue(firstCommitted.await(WAIT_SECONDS, TimeUnit.SECONDS));
+        AggregationResult staleAttempt = reducer.reduce(observed, event);
+        if (state.compareAndSet(observed, staleAttempt.getCurrentRecord())) {
+            return staleAttempt.getOutcome();
+        }
+
+        AggregatedInvoiceRecord latest = state.get();
+        AggregationResult retried = reducer.reduce(latest, event);
+        state.set(retried.getCurrentRecord());
+        return retried.getOutcome();
     }
 
     private static void makeMateriallyDifferent(InvoiceEvent incoming) {

@@ -33,6 +33,27 @@ RabbitMQ topology decisions are documented. Parser publishing is implemented, En
 ./mvnw clean verify
 ```
 
+## Full Demo
+
+The repeatable defense/demo toolset lives under `scripts/demo/` and writes runtime state under `.run/demo/{runId}`. It does not use Docker and does not persist RabbitMQ or Redis passwords.
+
+Typical flow:
+
+```bash
+export RABBITMQ_PASSWORD='...'
+scripts/demo/preflight.sh --with-guis
+scripts/demo/build.sh
+scripts/demo/start-backend.sh
+scripts/demo/start-guis.sh
+scripts/demo/generate.sh
+scripts/demo/verify.sh --phase initial
+# Use Approval Client to approve at least one pending invoice and reject one with a reason.
+scripts/demo/verify.sh --phase final --allow-pending
+scripts/demo/stop.sh
+```
+
+Backend modules launch with the Maven goal `exec:java`; JavaFX clients launch with `javafx:run`. See [docs/defense-runbook.md](docs/defense-runbook.md), [docs/end-to-end-verification.md](docs/end-to-end-verification.md), and [docs/demo-troubleshooting.md](docs/demo-troubleshooting.md) for the detailed runbook, verification rules, and recovery notes.
+
 ## Validator RMI
 
 The Validator service exposes validation over Java RMI. By default, it uses registry port `1099` and binds the service as `InvoiceValidationService`.
