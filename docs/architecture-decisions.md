@@ -24,7 +24,7 @@
 - RabbitMQ management UI will use port `15672`.
 - RabbitMQ virtual host will be `/invoice-processing`.
 - RabbitMQ topic exchange will be `invoices.events`.
-- RabbitMQ routing keys preserve the assignment topic names.
+- RabbitMQ routing keys identify lifecycle events by status.
 - RabbitMQ credentials are supplied externally.
 - RabbitMQ retry will use TTL and dead-letter routing.
 - RabbitMQ topology details are documented in [rabbitmq-topology.md](rabbitmq-topology.md).

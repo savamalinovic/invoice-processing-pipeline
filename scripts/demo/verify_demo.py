@@ -14,6 +14,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -34,7 +35,10 @@ REQUIRED_COLUMNS = {
     "notes",
 }
 
-FOREIGN_SCENARIOS = {"VALID_AUTO_FOREIGN", "VALID_PENDING_FOREIGN"}
+FOREIGN_APPROVAL_STATUSES = {
+    "VALID_AUTO_FOREIGN": "APPROVED",
+    "VALID_PENDING_FOREIGN": "PENDING_APPROVAL",
+}
 VALIDATOR_INVALID_PREFIX = "INVALID_"
 BAM_AUTO_SCENARIOS = {"VALID_AUTO_BAM"}
 BAM_PENDING_SCENARIOS = {"VALID_PENDING_BAM"}
@@ -106,13 +110,13 @@ class Manifest:
 
     @property
     def foreign_rows(self) -> list[ManifestRow]:
-        return [row for row in self.unique_rows if row.scenario in FOREIGN_SCENARIOS]
+        return [row for row in self.unique_rows if row.scenario in FOREIGN_APPROVAL_STATUSES]
 
     @property
     def pending_intended_rows(self) -> list[ManifestRow]:
         return [
             row for row in self.unique_rows
-            if row.expected_approval_path.upper() == "PENDING_APPROVAL"
+            if row.scenario in BAM_PENDING_SCENARIOS or row.scenario == "VALID_PENDING_FOREIGN"
         ]
 
 
@@ -466,23 +470,18 @@ def file_log_contains(path_value: str | None, filename: str, markers: tuple[str,
     return False
 
 
-def parser_negative_rejection_evidence(env: dict[str, str], row: ManifestRow, indexed: dict[str, dict]) -> bool:
-    if row.invoice_id and row.invoice_id not in indexed:
-        return True
-    if not row.invoice_id:
-        return True
-    if file_log_contains(env.get("PARSER_LOG_FILE"), row.file_name, ("PROCESSING_COMPLETED", "REJECTED")):
-        return True
-    if file_log_contains(env.get("PARSER_LOG_FILE"), row.file_name, ("Malformed invoice XML",)):
-        return True
-    return file_log_contains(env.get("WATCHER_LOG_FILE"), row.file_name, ("REJECTED acknowledgment",))
-
-
 def assert_parser_negative_fixtures(env: dict[str, str], manifest: Manifest, indexed: dict[str, dict]):
+    inbox = Path(env["INBOX_DIR"])
+    processed = Path(env["PROCESSED_DIR"])
     missing_evidence = [
         row.file_name
         for row in manifest.parser_negative_rows
-        if not parser_negative_rejection_evidence(env, row, indexed)
+        if row.invoice_id in indexed
+        or not (inbox / row.file_name).is_file()
+        or (processed / row.file_name).exists()
+        or not file_log_contains(
+            env.get("WATCHER_LOG_FILE"), f"filename={row.file_name} ", ("REJECTED acknowledgment",)
+        )
     ]
     if missing_evidence:
         raise VerificationFailure(
@@ -492,7 +491,7 @@ def assert_parser_negative_fixtures(env: dict[str, str], manifest: Manifest, ind
 
 def assert_initial(env: dict[str, str], manifest: Manifest, args) -> dict:
     assert_manifest(manifest)
-    assert_watcher_files(env, manifest)
+    assert_watcher_files(env, manifest, settle_seconds=args.timeout_seconds)
     records = poll_run_records(env, manifest, args.timeout_seconds, args.poll_interval_seconds)
     indexed = index_records(records)
     assert_parser_negative_fixtures(env, manifest, indexed)
@@ -521,7 +520,7 @@ def assert_initial(env: dict[str, str], manifest: Manifest, args) -> dict:
                 raise VerificationFailure(f"BAM pending invoice {row.invoice_id} expected PENDING_APPROVAL, got {status}")
         if row in manifest.foreign_rows:
             if args.strict_fx:
-                expected = row.expected_approval_path.upper()
+                expected = FOREIGN_APPROVAL_STATUSES[row.scenario]
                 if status != expected:
                     raise VerificationFailure(f"Strict FX invoice {row.invoice_id} expected {expected}, got {status}")
             elif status not in CONDITIONAL_FOREIGN_STATUSES:
@@ -598,20 +597,24 @@ def assert_stats(env: dict[str, str], current_records: list[dict]):
 def assert_final(env: dict[str, str], manifest: Manifest, args) -> dict:
     records = poll_run_records(env, manifest, args.timeout_seconds, args.poll_interval_seconds)
     indexed = index_records(records)
-    pending_ids = {row.invoice_id for row in manifest.pending_intended_rows}
-
     manual_approved = []
     manual_rejected = []
-    for invoice_id in sorted(pending_ids):
-        status = record_status(indexed[invoice_id])
+    for row in manifest.pending_intended_rows:
+        invoice_id = row.invoice_id
+        record = indexed[invoice_id]
+        status = record_status(record)
+        reason = str(record.get("reason") or "").strip()
         if status == "APPROVED":
-            manual_approved.append(invoice_id)
+            if reason == "MANUAL_APPROVED":
+                manual_approved.append(invoice_id)
         elif status == "REJECTED":
-            reason = str(indexed[invoice_id].get("reason") or "").strip()
-            if not reason:
-                raise VerificationFailure(f"Manual rejection {invoice_id} has blank reason")
+            prefix = "MANUAL_REJECTED:"
+            if not reason.startswith(prefix) or not reason.removeprefix(prefix).strip():
+                raise VerificationFailure(f"Manual rejection {invoice_id} requires a nonblank manual reason")
             manual_rejected.append(invoice_id)
         elif status == "PENDING_APPROVAL":
+            continue
+        elif row.scenario == "VALID_PENDING_FOREIGN" and status in {"RETRY", "FAILED"}:
             continue
         else:
             raise VerificationFailure(f"Pending-intended invoice {invoice_id} has unexpected final status {status}")
@@ -632,6 +635,7 @@ def assert_final(env: dict[str, str], manifest: Manifest, args) -> dict:
     report = manifest_counts(manifest)
     report.update({
         "restRecordsFound": len(indexed),
+        "statusCounts": dict(Counter(record_status(record) for record in records)),
         "manualApprovals": len(manual_approved),
         "manualRejections": len(manual_rejected),
         "remainingPending": pending_snapshot.current_run_unique_count,
@@ -739,12 +743,11 @@ def main(argv: list[str] | None = None) -> int:
             report = assert_manifest(manifest)
         elif args.phase == "rest-counts":
             records = poll_run_records(env, manifest, 1.0, 0.1)
-            counts: dict[str, int] = {}
-            for record in records:
-                status = record_status(record)
-                counts[status] = counts.get(status, 0) + 1
             report = manifest_counts(manifest)
-            report.update({"restRecordsFound": len(records), "statusCounts": counts})
+            report.update({
+                "restRecordsFound": len(records),
+                "statusCounts": dict(Counter(record_status(record) for record in records)),
+            })
         elif args.phase == "initial":
             report = assert_initial(env, manifest, args)
         else:

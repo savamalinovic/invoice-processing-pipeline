@@ -154,7 +154,18 @@ class VerifyDemoTest(unittest.TestCase):
         )
         records = self.records_for_manifest(manifest)
         env = self.file_env()
+        watcher_log = self.tmp / "watcher.log"
+        env["WATCHER_LOG_FILE"] = str(watcher_log)
         with mock.patch.object(verify_demo, "poll_run_records", return_value=records):
+            with self.assertRaisesRegex(verify_demo.VerificationFailure, "Parser-negative fixture evidence missing"):
+                verify_demo.assert_initial(env, manifest, self.args())
+            watcher_log.write_text(
+                "".join(
+                    f"Watcher REJECTED acknowledgment filename={item.file_name} message=Invoice XML could not be parsed\n"
+                    for item in manifest.parser_negative_rows
+                ),
+                encoding="utf-8",
+            )
             report = verify_demo.assert_initial(env, manifest, self.args())
         self.assertEqual(2, report["malformedFixtureCount"])
 
@@ -193,9 +204,12 @@ class VerifyDemoTest(unittest.TestCase):
 
     def test_strict_fx_failure(self):
         rows = default_rows()
-        rows[0] = row(1, "INV-RUN-F000", "VALID_AUTO_FOREIGN", "true", "", "ACCEPTED", "VALID", "APPROVED", "EUR", "10.00")
+        approval = "AUTO_APPROVED_IF_ENRICHMENT_HEALTHY_AND_RATE_POSITIVE"
+        rows[0] = row(1, "INV-RUN-F000", "VALID_AUTO_FOREIGN", "true", "", "ACCEPTED", "VALID", approval, "EUR", "10.00")
         manifest = verify_demo.read_manifest(self.write_manifest(manifest_text(rows)))
         records = self.records_for_manifest(manifest)
+        report = self.run_initial(manifest, records, strict_fx=True)
+        self.assertEqual({"APPROVED": 1}, report["foreignConditionalOutcomes"])
         records[0] = record("INV-RUN-F000", "RETRY", None, jib="1234567000000", reason="RATE_UNAVAILABLE")
         with self.assertRaises(verify_demo.VerificationFailure):
             self.run_initial(manifest, records, strict_fx=True)
@@ -218,6 +232,7 @@ class VerifyDemoTest(unittest.TestCase):
         for item in records:
             if item["invoiceId"] == pending[0]:
                 item["status"] = "APPROVED"
+                item["reason"] = "MANUAL_APPROVED"
             if item["invoiceId"] == pending[1]:
                 item["status"] = "REJECTED"
                 item["reason"] = "MANUAL_REJECTED: duplicate"
@@ -239,6 +254,7 @@ class VerifyDemoTest(unittest.TestCase):
             partial = verify_demo.assert_final(env, manifest, args)
         self.assertEqual(1, partial["manualApprovals"])
         self.assertEqual(23, partial["currentRunPendingUnique"])
+        self.assertEqual({"APPROVED": 56, "PENDING_APPROVAL": 23, "REJECTED": 21}, partial["statusCounts"])
         args = self.args(allow_pending=False)
         with mock.patch.object(verify_demo, "poll_run_records", return_value=records), \
                 mock.patch.object(verify_demo, "assert_client_summaries", return_value=[]), \
@@ -255,12 +271,18 @@ class VerifyDemoTest(unittest.TestCase):
                 verify_demo.assert_final(env, manifest, args)
 
     def test_manual_approval_and_rejection_detection(self):
-        manifest = verify_demo.read_manifest(self.write_manifest(manifest_text(default_rows())))
+        rows = default_rows()
+        pending_foreign_id = "INV-RUN-P000"
+        approval = "PENDING_APPROVAL_IF_ENRICHMENT_HEALTHY_AND_RATE_POSITIVE"
+        rows[55] = row(56, pending_foreign_id, "VALID_PENDING_FOREIGN", "true", "", "ACCEPTED", "VALID", approval, "EUR", "150.00")
+        manifest = verify_demo.read_manifest(self.write_manifest(manifest_text(rows)))
         records = self.records_for_manifest(manifest)
         pending = [row.invoice_id for row in manifest.pending_intended_rows]
+        self.assertIn(pending_foreign_id, pending)
         for item in records:
-            if item["invoiceId"] in pending[::2]:
+            if item["invoiceId"] == pending_foreign_id:
                 item["status"] = "APPROVED"
+                item["reason"] = "MANUAL_APPROVED"
             elif item["invoiceId"] in pending:
                 item["status"] = "REJECTED"
                 item["reason"] = "MANUAL_REJECTED: reason"
@@ -274,7 +296,7 @@ class VerifyDemoTest(unittest.TestCase):
                     return_value=verify_demo.pending_snapshot_from_payload([], manifest),
                 ):
             report = verify_demo.assert_final(env, manifest, self.args())
-        self.assertGreater(report["manualApprovals"], 0)
+        self.assertEqual(1, report["manualApprovals"])
         self.assertGreater(report["manualRejections"], 0)
 
     def test_pending_filtered_endpoint_list_response(self):
@@ -319,6 +341,7 @@ class VerifyDemoTest(unittest.TestCase):
             if item["invoiceId"] in pending:
                 if first:
                     item["status"] = "APPROVED"
+                    item["reason"] = "MANUAL_APPROVED"
                     first = False
                 else:
                     item["status"] = "REJECTED"
@@ -342,6 +365,7 @@ class VerifyDemoTest(unittest.TestCase):
         for item in records:
             if item["invoiceId"] == pending[0]:
                 item["status"] = "APPROVED"
+                item["reason"] = "MANUAL_APPROVED"
             elif item["invoiceId"] == pending[1]:
                 item["status"] = "REJECTED"
                 item["reason"] = "MANUAL_REJECTED: reason"
@@ -367,6 +391,7 @@ class VerifyDemoTest(unittest.TestCase):
         for item in records:
             if item["invoiceId"] == pending[0]:
                 item["status"] = "APPROVED"
+                item["reason"] = "MANUAL_APPROVED"
             elif item["invoiceId"] == pending[1]:
                 item["status"] = "REJECTED"
                 item["reason"] = "MANUAL_REJECTED: reason"
@@ -392,6 +417,7 @@ class VerifyDemoTest(unittest.TestCase):
         for item in records:
             if item["invoiceId"] == pending[0]:
                 item["status"] = "APPROVED"
+                item["reason"] = "MANUAL_APPROVED"
             elif item["invoiceId"] == pending[1]:
                 item["status"] = "REJECTED"
                 item["reason"] = "MANUAL_REJECTED: reason"
