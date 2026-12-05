@@ -27,7 +27,7 @@ flowchart LR
 
 ## Quick start
 
-Run from the repository root with JDK 21, Bash, Python 3.10+, and a graphical session for both JavaFX clients (WSLg or X11 on WSL). Start RabbitMQ on `127.0.0.1:5672` with an `invoice_app` user that has configure, write, and read permissions on `/invoice-processing`. Start Redis on `127.0.0.1:6379` with database 15 available. Successful foreign-currency enrichment requires a reachable rate API or a usable cached rate. See the [runbook](docs/demo-runbook.md) and [RabbitMQ topology](docs/rabbitmq-topology.md).
+Run from the repository root with JDK 21, Bash, Python 3.10+, and a graphical session for both JavaFX clients (WSLg or X11 on WSL). Start RabbitMQ on `127.0.0.1:5672` with an `invoice_app` user that has configure, write, and read permissions on `/invoice-processing`. Start Redis on `127.0.0.1:6379` with database 15 available. Enrichment requires a reachable rate API or a usable cached rate, including for BAM. See the [runbook](docs/demo-runbook.md) and [RabbitMQ topology](docs/rabbitmq-topology.md).
 
 ```bash
 read -rsp 'RabbitMQ password: ' RABBITMQ_PASSWORD
@@ -69,7 +69,7 @@ scripts/demo/verify-final.sh --allow-pending
 scripts/demo/stop.sh
 ```
 
-Omit `--allow-pending` after reviewing every pending invoice. For the verifier's exact checks and recovery steps, see [end-to-end verification](docs/end-to-end-verification.md) and [demo troubleshooting](docs/demo-troubleshooting.md).
+Omit `--allow-pending` after reviewing every pending invoice. To run each service in its own terminal and submit a single invoice, follow the [manual startup guide](docs/manual-startup.md). For the verifier's exact checks and recovery steps, see [end-to-end verification](docs/end-to-end-verification.md) and [demo troubleshooting](docs/demo-troubleshooting.md).
 
 ## Demo screenshots
 

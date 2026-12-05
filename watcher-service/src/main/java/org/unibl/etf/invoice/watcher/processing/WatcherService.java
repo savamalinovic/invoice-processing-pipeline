@@ -262,6 +262,7 @@ public class WatcherService implements AutoCloseable {
             thread.setDaemon(false);
             return thread;
         });
+        // Revisit files left in the inbox even if no new filesystem event arrives.
         reconciliationExecutor.scheduleWithFixedDelay(
                 this::scanInboxSafely,
                 reconciliationIntervalMs,
@@ -640,6 +641,7 @@ public class WatcherService implements AutoCloseable {
             return ReadResult.error(e);
         }
 
+        // A file can change after the stability check while its bytes are being read.
         if (!sameFileState(stableAttributes, afterReadAttributes)) {
             return ReadResult.changed();
         }
