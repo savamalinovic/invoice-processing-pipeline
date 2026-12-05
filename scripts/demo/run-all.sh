@@ -6,7 +6,8 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 source "${SCRIPT_DIR}/common.sh"
 
 check_stats_http_200() {
-  local stats_url="http://127.0.0.1:8080/api/stats"
+  init_run existing
+  local stats_url="${REST_BASE_URL%/}/stats"
   python3 - "$stats_url" <<'PY'
 import sys
 import urllib.error

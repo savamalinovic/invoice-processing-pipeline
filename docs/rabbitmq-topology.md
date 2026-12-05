@@ -18,7 +18,7 @@ The invoice workflow uses one durable topic exchange named `invoices.events`. Th
 
 ## Semantic Mapping
 
-The assignment's MQ topic names are represented as RabbitMQ routing keys. Publishers publish persistent JSON `InvoiceEvent` messages to `invoices.events`, and consumers consume from queues, not directly from the exchange.
+RabbitMQ routing keys identify invoice lifecycle events. Publishers publish persistent JSON `InvoiceEvent` messages to `invoices.events`, and consumers consume from queues, not directly from the exchange.
 
 Parser is currently the publisher for:
 

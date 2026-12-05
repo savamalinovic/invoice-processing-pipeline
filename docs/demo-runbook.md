@@ -1,4 +1,4 @@
-# Defense Runbook
+# Demo Runbook
 
 This runbook launches one isolated demo run under `.run/demo/{runId}`. It does not start Redis or RabbitMQ and never stores passwords in `run.env`.
 
@@ -17,7 +17,7 @@ export RABBITMQ_PASSWORD='your-broker-password'
 # Optional when Redis requires authentication:
 export REDIS_PASSWORD='your-redis-password'
 # Optional stable run name:
-export DEMO_RUN_ID='defense-20260624'
+export DEMO_RUN_ID='demo-20260624'
 # Optional demo Redis database, default is 15:
 export DEMO_REDIS_DATABASE='15'
 ```
@@ -129,7 +129,7 @@ In the Approval Client:
 8. Observe newly approved invoices in Monitor.
 9. Confirm rejected invoices do not create approved Monitor rows.
 
-To complete the full demo, process every pending invoice. For a shorter defense, leave some pending and use partial final verification.
+To complete the full demo, process every pending invoice. For a shorter demo, leave some pending and use partial final verification.
 
 ## Final Verification
 

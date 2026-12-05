@@ -45,9 +45,9 @@ main() {
 
   if [[ -f "$MANIFEST_PATH" ]]; then
     python3 "${SCRIPT_DIR}/verify_demo.py" --run-env "$RUN_ENV" --phase manifest-only || true
-  fi
-  if service_alive rest-api; then
-    python3 "${SCRIPT_DIR}/verify_demo.py" --run-env "$RUN_ENV" --phase rest-counts || true
+    if service_alive rest-api; then
+      python3 "${SCRIPT_DIR}/verify_demo.py" --run-env "$RUN_ENV" --phase rest-counts || true
+    fi
   fi
   printf '\nRabbitMQ queues:\n'
   rabbitmq_queue_metrics || true
